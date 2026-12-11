@@ -1,5 +1,7 @@
 # Agent Looper
 
+[Support on Ko-fi](https://ko-fi.com/aveycole) | [Buy Me a Coffee](https://buymeacoffee.com/aveycole)
+
 Windows 1.9.0 · Mac 1.9.0
 
 **It is happening again...**
@@ -99,3 +101,12 @@ GPL version 2 or later, consistent with the linked Rubber Band library; see `LIC
 AUTO REC / AUTO and the four-source waveform picker mirror the Windows performance workflow. Drag LFO tiles onto knobs, or use TARGETS; double-click a tile for labelled Depth, Rate and Phase sliders. Scene recall can run now or at the next A-loop boundary with a 20 ms transition. Save/Load `.agw` projects, with Save/Discard/Cancel protection. PS1 SPU, Bloom, Tuned, Crystal and Tape Echo controls are included. Bank menus expose overdub feedback; MIDI settings expose clock Follow/Send and output selection.
 
 Native/Swift regressions, plugin routing/latency tests, Windows project byte round-trips, and real VST3/AUv2/AUv3 audio/state/export checks passed. GUI tests covered AUv3 parameter save/restore and VST3 pop-out/reattachment. Physical external MIDI and multichannel interfaces remain untested. Full source, dependency sources/licenses and offline rebuild script are in the ZIP.
+
+## Support
+<p align="center">
+  <img src="assets/cheddar-butt.jpg" width="260" alt="Gray and white cat yawning among dry oak leaves"><br>
+  <em>Cheddar Butt</em>
+</p>
+<p align="center">
+  <a href="https://ko-fi.com/aveycole">Support on Ko-fi</a> | <a href="https://buymeacoffee.com/aveycole">Buy Me a Coffee</a>
+</p>
