@@ -1,0 +1,36 @@
+name: Build looper plugins
+on:
+  push:
+    paths: ['plugin/**', '.github/workflows/plugins.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S plugin -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --parallel 3
+      - if: runner.os == 'macOS'
+        run: |
+          cd build/Agent_artefacts/Release
+          codesign --force --deep --sign - AU/*.component
+          codesign --force --deep --sign - VST3/*.vst3
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R AU/*.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          sleep 3
+          auval -v aufx AgLp AvCo
+          ditto -c -k --keepParent AU ../../../Agent-Looper-Mac-AU.zip
+          ditto -c -k --keepParent VST3 ../../../Agent-Looper-Mac-VST3.zip
+      - if: runner.os == 'Windows'
+        run: Compress-Archive -Path build/Agent_artefacts/Release/VST3/*.vst3 -DestinationPath Agent-Looper-Windows-VST3.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugins-${{ matrix.os }}
+          path: Agent-Looper-*.zip
