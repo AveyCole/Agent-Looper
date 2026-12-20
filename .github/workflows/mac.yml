@@ -1,0 +1,37 @@
+name: Mac standalone
+on:
+  workflow_dispatch:
+  push:
+    paths: ['mac/**', '.github/workflows/mac.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test on Apple Silicon
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.0-macos-arm64/Agent-Looper-M1-Mac.zip -o base.zip
+          echo "0964a941599a33aa54644fd6e044efe244bf1486b0bd8faaae0e82735b292c4f  base.zip" | shasum -a 256 -c -
+          ditto -x -k base.zip base
+          cd base/Agent-Looper-Mac
+          cp -R "$GITHUB_WORKSPACE/mac/Source/." Source/
+          app="Agent Looper.app"
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            /usr/libexec/PlistBuddy -c "Set :$key 1.9.3" "$app/Contents/Info.plist"
+          done
+          mv VALIDATION.txt VALIDATION-1.9.0.txt
+          mv README.md README-1.9.0.md
+          cp "$GITHUB_WORKSPACE/mac/README.md" .
+          sed '/^tar -xf /d; /build-decoder.sh/d; /cp .*decoder\/ffmpeg/d' build.sh > fast.sh
+          zsh fast.sh | tee VALIDATION.txt
+          rm fast.sh
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$PWD" "$RUNNER_TEMP/Agent-Looper-M1-Mac.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mac
+          path: ${{ runner.temp }}/Agent-Looper-M1-Mac.zip
