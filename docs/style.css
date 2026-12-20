@@ -32,3 +32,7 @@
 .start-guide .support .eyebrow{color:#9ff5cd}
 .start-guide .support p:not(.eyebrow){color:#d6ded6}
 @container (max-width:490px){.start-guide .support{flex-direction:column;text-align:center}.support figure{order:0}}
+
+.screen-body,.screen-body.effects-view{aspect-ratio:1156/736;background:#123fa9}
+.screen-body img,.screen-body.effects-view img{object-fit:contain;background:#123fa9}
+.screen-toolbar{flex-wrap:wrap;gap:8px}
