@@ -1,5 +1,7 @@
 # Agent Looper
 
+[Download the AU and VST3 preview](https://github.com/AveyCole/Agent-Looper/releases/tag/plugins-1.9.2) · [Plugin instructions](plugin/README.md)
+
 [Support on Ko-fi](https://ko-fi.com/aveycole) | [Buy Me a Coffee](https://buymeacoffee.com/aveycole)
 
 Windows 1.9.0 · Mac 1.9.0

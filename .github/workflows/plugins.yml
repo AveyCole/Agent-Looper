@@ -33,4 +33,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: plugins-${{ matrix.os }}
-          path: Agent-Looper-*.zip
+          path: |
+            Agent-Looper-*-VST3.zip
+            Agent-Looper-Mac-AU.zip
