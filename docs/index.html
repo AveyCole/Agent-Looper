@@ -13,8 +13,8 @@
   <meta property="og:url" content="https://aveycole.github.io/Agent-Looper/">
   <meta property="og:image" content="https://aveycole.github.io/Agent-Looper/blueprint-loops.png">
   <link rel="icon" href="favicon.svg?v=1.2.12" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=blue193">
-  <script src="app.js?v=blue193" defer></script>
+  <link rel="stylesheet" href="style.css?v=swap194">
+  <script src="app.js?v=swap194" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -79,7 +79,7 @@
       </div>
       <div class="routing-panel">
         <div class="routing-top"><div><p class="eyebrow">SIGNAL ROUTING</p><h3>Choose how they connect.</h3></div><div class="route-buttons" role="group" aria-label="Preview an effect routing mode"><button type="button" class="is-active" data-route="serial" aria-pressed="true">Serial</button><button type="button" data-route="parallel" aria-pressed="false">Parallel</button><button type="button" data-route="split" aria-pressed="false">Split</button></div></div>
-        <div id="route-diagram" class="route-diagram" role="img" aria-label="Serial routing: source through Grain, Delay and Reverb, then filter and output."><svg viewBox="0 0 680 258" aria-hidden="true"><text class="port" x="20" y="38">SOURCE</text><text class="port" x="660" y="224" text-anchor="end">FILTER → OUT</text><path class="wire" d="M48 52V117H94 M234 117H270 M410 117H446 M586 117H632V197"/><rect class="node grain-node" x="94" y="90" width="140" height="54" rx="5"/><text x="164" y="123" text-anchor="middle">GRAIN</text><rect class="node" x="270" y="90" width="140" height="54" rx="5"/><text x="340" y="123" text-anchor="middle">DELAY</text><rect class="node" x="446" y="90" width="140" height="54" rx="5"/><text x="516" y="123" text-anchor="middle">REVERB</text></svg></div>
+        <p class="swap-hint">Right-click or tap an effect to preview a swap.</p><div id="route-diagram" class="route-diagram" role="img" aria-label="Serial routing: source through Grain, Delay and Reverb, then filter and output."><svg viewBox="0 0 680 258" aria-hidden="true"><text class="port" x="20" y="38">SOURCE</text><text class="port" x="660" y="224" text-anchor="end">FILTER → OUT</text><path class="wire" d="M48 52V117H94 M234 117H270 M410 117H446 M586 117H632V197"/><rect class="node grain-node" x="94" y="90" width="140" height="54" rx="5"/><text x="164" y="123" text-anchor="middle">GRAIN</text><rect class="node" x="270" y="90" width="140" height="54" rx="5"/><text x="340" y="123" text-anchor="middle">DELAY</text><rect class="node" x="446" y="90" width="140" height="54" rx="5"/><text x="516" y="123" text-anchor="middle">REVERB</text></svg></div>
         <p id="route-description" class="route-description" aria-live="polite">Serial follows the visible tab order. Hold and drag the tabs in the app to change the order.</p>
         <span class="diagram-label mono">INTERACTIVE ROUTING PREVIEW</span>
       </div>

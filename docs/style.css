@@ -36,3 +36,18 @@
 .screen-body,.screen-body.effects-view{aspect-ratio:1156/736;background:#123fa9}
 .screen-body img,.screen-body.effects-view img{object-fit:contain;background:#123fa9}
 .screen-toolbar{flex-wrap:wrap;gap:8px}
+
+.screen-body{position:relative;container-type:inline-size}
+.swap-tab{display:none;position:absolute;top:15.3%;width:23.5%;height:4.7%;border:0;background:transparent;border-radius:4px;cursor:pointer;color:#092775;font:bold 1.35cqw monospace;text-transform:uppercase;padding:0}
+.effects-view .swap-tab{display:block}
+.swap-tab:not(:empty){background:#daff54}
+.swap-tab:hover,.swap-tab:focus-visible{outline:2px solid white}
+.route-diagram [data-slot]{cursor:pointer;pointer-events:all}
+.route-diagram [data-slot]:is(:hover,:focus-visible) rect{stroke:#daff54;stroke-width:3}
+.swap-hint{font-size:13px;color:inherit}
+.swap-dialog{position:fixed;margin:0;width:min(265px,94vw);max-height:90dvh;border:1px solid #819ee3;border-radius:12px;padding:0;background:#092775;color:white;box-shadow:0 12px 40px #0006}
+.swap-dialog::backdrop{background:#05112844}
+.swap-dialog div{padding:8px;display:grid;gap:2px}
+.swap-dialog strong{font:11px monospace;color:#d5dfff;padding:10px}
+.swap-dialog button{background:#163795;color:white;text-align:left;padding:9px 12px;cursor:pointer;border:none;border-radius:5px;font:14px system-ui}
+.swap-dialog button:is(:hover,:focus-visible,[aria-pressed=true]){background:#daff54;color:#092775}
