@@ -4,13 +4,13 @@
 
 [Support on Ko-fi](https://ko-fi.com/aveycole) | [Buy Me a Coffee](https://buymeacoffee.com/aveycole)
 
-Windows 1.9.0 · Mac 1.9.0
+Windows 1.9.3 · Mac 1.9.0
 
 **It is happening again...**
 
 Native Windows and Apple Silicon Mac audio loop pedal.
 
-[Download Windows 1.9.0](https://github.com/AveyCole/Agent-Looper/raw/refs/heads/main/Agent-Looper-Windows.zip) · [Download Mac 1.9.0 (Apple Silicon)](https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.0-macos-arm64/Agent-Looper-M1-Mac.zip) · [Portable Windows ZIP](Agent-Looper-Windows.zip) · [Release notes](RELEASE-NOTES.md) · [Download page](https://aveycole.github.io/Agent-Looper/)
+[Download Windows 1.9.3](https://github.com/AveyCole/Agent-Looper/raw/refs/heads/main/Agent-Looper-Windows.zip) · [Download Mac 1.9.0 (Apple Silicon)](https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.0-macos-arm64/Agent-Looper-M1-Mac.zip) · [Android 1.9.1 APK](https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.1/Agent-Looper-1.9.1-Android.apk) · [Portable Windows ZIP](Agent-Looper-Windows.zip) · [Release notes](RELEASE-NOTES.md) · [Download page](https://aveycole.github.io/Agent-Looper/)
 
 ![Windows interface](docs/screenshot.png)
 
@@ -92,7 +92,7 @@ FX are baked into captured audio; destination FX still apply during playback. Us
 
 ## Android
 
-The existing `android/` directory is an older development source snapshot. Android distribution is being prepared separately. **No APK or Android app bundle is provided in this repository or the Windows download.**
+Android 1.9.1 is available in Releases. The android/ folder contains older source.
 
 ## License
 

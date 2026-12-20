@@ -1,3 +1,7 @@
+# Windows 1.9.3
+
+Blueprint is the default. Choose Studio under Menu → Settings → Theme. Includes the wider waveform, transport and control layout, and independent mono/stereo recording and export.
+
 # Agent Looper 1.9.0 — Apple Silicon Mac
 
 Native Apple Silicon Mac update matching the published Windows 1.9.0 build, retaining VST3 and Audio Unit hosting.
