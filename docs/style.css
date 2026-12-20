@@ -80,3 +80,12 @@
 .start-guide .support{background:#092775}
 .download-section .support a:focus-visible{outline-color:var(--lime)}
 ::selection{background:#daff54;color:#092775}
+
+.audition{margin:20px 0;max-width:370px;padding:14px;border:1px solid var(--line);border-radius:9px;display:flex;flex-wrap:wrap;gap:8px;font:12px var(--mono);background:var(--panel)}
+.audition p,.audition label{width:100%;margin:0 0 5px;font-size:11px;color:var(--muted)}
+.audition label{margin:5px 0 0;display:flex;align-items:center;gap:12px}
+.audition input{flex:1;accent-color:var(--lime);min-width:0}
+.audition button,.audition select{background:var(--ink);color:var(--text);padding:10px;border-radius:6px;border:1px solid var(--line);cursor:pointer;font:inherit}
+.audition select{flex:1}
+#listen,.audition [aria-pressed=true]{color:var(--ink);background:var(--lime);font-weight:bold}
+#listen{min-width:78px}

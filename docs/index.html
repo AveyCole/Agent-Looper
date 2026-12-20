@@ -13,8 +13,8 @@
   <meta property="og:url" content="https://aveycole.github.io/Agent-Looper/">
   <meta property="og:image" content="https://aveycole.github.io/Agent-Looper/blueprint-loops.png">
   <link rel="icon" href="favicon.svg?v=blueprint196" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=blueprint196">
-  <script src="app.js?v=patch195" defer></script>
+  <link rel="stylesheet" href="style.css?v=listen1">
+  <script src="app.js?v=listen1" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -70,13 +70,18 @@
       </div>
     </section>
     <section class="effects section" id="effects" aria-labelledby="effects-title"><div class="wrap">
-      <div class="effects-top"><div><p class="eyebrow">02 / THE EFFECTS</p><h2 id="effects-title">Grain. Delay.<br>Reverb.</h2><p class="effects-intro">Separate sends for A and B, shared effect parameters. Each looper gets its own filter and its own frozen grain capture.</p><div class="mod-panel">
+      <div class="effects-top"><div><p class="eyebrow">02 / THE EFFECTS</p><h2 id="effects-title">Grain. Delay.<br>Reverb.</h2><p class="effects-intro">Separate sends for A and B, shared effect parameters. Each looper gets its own filter and its own frozen grain capture.</p><div class="audition">
+<p>FADED SIGNAL · Dm7 / Cmaj7 · 88 BPM</p>
+<button id="listen">▶ Play</button><button id="dry" aria-pressed="false">Dry</button>
+<select id="part" aria-label="Loop arrangement"><option value="1">Chords + lead</option><option value="0">Chords only</option></select>
+<label>Volume <input type="range" id="volume" min="0" max="100" value="48"></label>
+</div><div class="mod-panel">
 <p></p><div class="mod-grid"><button></button><button></button><button></button><button></button></div>
 <div class="mod-settings">
 <select aria-label="LFO waveform"><option>Sine</option><option>Triangle</option><option>Square</option><option>Saw</option></select>
 <label>Rate<input id="mod-rate" type="range" min="0.05" max="3" step="0.05"><output></output></label>
 <label>Depth<input id="mod-depth" type="range" min="0" max="100"><output></output></label>
-</div><p>Visual demo · Drag dials vertically. Double-click to reset.</p></div></div>
+</div><p>Drag dials vertically. Double-click to reset. Browser effects approximate the app’s sound.</p></div></div>
 <div class="effect-list">
           <article><span class="fx-index mono">01</span><div><h3>Grain</h3><p>Granular / Clouds / Cloud Delay</p><span>Freeze, density, spray, stereo spread and dry/wet. Grain sizes from 2 ms to 1 second.</span></div><span class="dial dial-grain" aria-hidden="true"></span></article>
           <article><span class="fx-index mono">02</span><div><h3>Delay</h3><p>Delay / Ping-Pong / POTS</p><span>Tempo-synced divisions, feedback, and the 12 kHz, 8-bit character of POTS.</span></div><span class="dial dial-delay" aria-hidden="true"></span></article>
