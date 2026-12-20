@@ -17,7 +17,7 @@ class Tape {
     if(this.jump!==s.jump||this.pos>=this.len||this.origin!==this.start){
       this.pos=0;this.jump=s.jump;this.origin=this.start;this.fade=1;this.old=this.last;
     }
-    this.step=1/s.stretch;this.shift=2**(s.pitch/12)-this.step;
+    this.step=(this.scale||1)/s.stretch;this.shift=(this.scale||1)*2**(s.pitch/12)-this.step;
     this.alpha=1-Math.exp(-tau*s.filter/sr);
     this.target=s.on?s.level:0;this.balance=s.pan;this.dub=s.dub;
   }
@@ -108,7 +108,14 @@ class Preview extends AudioWorkletProcessor{
     super();this.pattern=renderPattern(sr);this.tapes=[new Tape(this.pattern.chords),new Tape(this.pattern.lead)];this.t=0;this.effects=[0,1].map(c=>[0,1,2].map(()=>new Effect(c)));
     this.level=[0,0,0];this.mix=0;this.lead=0;this.volume=0;
     this.phase=[0,0,0,0];
-    this.port.onmessage=e=>{if(e.data.stop){this.stopping=true;return}if(this.state&&(this.state.mode!==e.data.mode||this.state.names.join()!==e.data.names.join()||this.state.order.join()!==e.data.order.join()))this.pending=e.data;else {this.pending=null;this.state=e.data}};
+    this.port.onmessage=e=>{
+      if(e.data.bank!==undefined){
+        const {bank,pcm,rate}=e.data;
+        const tape=new Tape(pcm||(bank?this.pattern.lead:this.pattern.chords));
+        tape.scale=pcm?rate/sr:1;
+        this.tapes[bank]=tape;return;
+      }
+      if(e.data.stop){this.stopping=true;return}if(this.state&&(this.state.mode!==e.data.mode||this.state.names.join()!==e.data.names.join()||this.state.order.join()!==e.data.order.join()))this.pending=e.data;else {this.pending=null;this.state=e.data}};
   }
   process(inputs,outputs){
     if(this.pending&&this.mix<.001){for(let i=0;i<3;i++)if(this.state.names[i]!==this.pending.names[i]){

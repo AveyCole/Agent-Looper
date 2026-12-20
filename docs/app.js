@@ -27,7 +27,7 @@ import {renderPattern} from './pattern.js';
     lfo: {file: 'blueprint-lfo.png', width: 1156, height: 736, caption: 'Blueprint · LFO modulation', alt: 'LFO 1 settings with a tempo-locked sine wave assigned to the filter'}
   };
   document.querySelectorAll('[data-screen]').forEach(button => button.addEventListener('click', () => {
-    const selected = screens[button.dataset.screen];deck.hidden=button.dataset.screen!=="loops";screen.hidden=!deck.hidden;
+    const selected = screens[button.dataset.screen];deck.hidden=button.dataset.screen!=="loops";screen.hidden=!deck.hidden;if(deck.hidden&&recCtx)releaseMic();
     document.querySelectorAll('[data-screen]').forEach(item => {
       const active = item === button;
       item.classList.toggle('is-active', active);
@@ -149,11 +149,11 @@ import {renderPattern} from './pattern.js';
     play.disabled=true;all.disabled=true;play.textContent='Loading…';
     try{
       ctx=new AudioContext();
-      await Promise.all([ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=2')]);
+      await Promise.all([ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=mic3')]);
       if(id!==generation)return;
       processor=new AudioWorkletNode(ctx,'agent-preview',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
       processor.port.onmessage=e=>{if(id!==generation)return;e.data.phase.forEach((v,i)=>mods[i].phase=v);e.data.positions.forEach((v,i)=>views[i].cursor.style.left=v*100+"%")};
-      processor.connect(ctx.destination);
+      views.forEach((v,i)=>{if(v.take())sendTake(i)});processor.connect(ctx.destination);
       playing=true;syncAudio();play.textContent='■ Stop';
     }catch(err){
       if(id===generation){stopAudio();play.textContent='Retry audio';console.error(err)}
@@ -360,6 +360,62 @@ import {renderPattern} from './pattern.js';
   }
   document.querySelectorAll('[data-route]').forEach(button => button.addEventListener('click', () => renderRoute(button.dataset.route)));
   const deck=document.querySelector('#deck');
+  let micStream,recCtx,recNode,recording=-1,requestId=0;
+  const mic=deck.querySelector('#mic'),notice=deck.querySelector('#mic-note');
+  function releaseMic(){
+    requestId++;
+    micStream?.getTracks().forEach(t=>t.stop());
+    micStream=null;recNode=null;recording=-1;
+    if(recCtx)recCtx.close().catch(()=>{});
+    recCtx=null;
+    mic.disabled=false;mic.textContent='Enable mic';mic.setAttribute('aria-pressed','false');
+    notice.textContent='';refreshDeck();
+  }
+  mic.onclick=async()=>{
+    if(micStream){releaseMic();return}
+    if(!navigator.mediaDevices?.getUserMedia||!window.AudioWorkletNode){
+      notice.textContent='Open this page in a browser with microphone access.';return;
+    }
+    const token=++requestId;
+    mic.disabled=true;notice.textContent='Allow microphone access in your browser.';
+    try{
+      const context=recCtx=new AudioContext();
+      await context.resume();
+      await context.audioWorklet.addModule('capture.js');
+      if(token!==requestId)return;
+      const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
+      if(token!==requestId){stream.getTracks().forEach(t=>t.stop());return}
+      micStream=stream;
+      stream.getAudioTracks()[0].onended=()=>{if(stream===micStream)releaseMic()};
+      recNode=new AudioWorkletNode(context,'capture',{outputChannelCount:[1]});
+      context.createMediaStreamSource(stream).connect(recNode);recNode.connect(context.destination);
+      recNode.port.onmessage=({data})=>{
+        if(token!==requestId)return;
+        if(data.seconds!==undefined){notice.textContent='Recording '+(recording?'B':'A')+' · '+data.seconds.toFixed(1)+' / 30 s · Press Finish to loop';return}
+        if(recording<0)return;
+        const i=recording;recording=-1;
+        if(data.length<context.sampleRate*.15){notice.textContent='Take too short. Record at least 0.15 seconds.';refreshDeck();return}
+        if(!playing)tapes[1-i].on=false;views[i].load(data,context.sampleRate);
+        tapes[i].on=true;part.value=tapes[0].on?(tapes[1].on?1:0):2;
+        notice.textContent='Recorded locally · Undo restores the previous loop.';
+        if(!playing)play.click();
+        refreshDeck();
+      };
+      mic.disabled=false;mic.textContent='Disable mic';mic.setAttribute('aria-pressed','true');
+      notice.textContent='Headphones recommended · REC replaces a loop · 30 s max · Local only';
+      refreshDeck();
+    }catch(err){
+      if(token!==requestId)return;
+      releaseMic();notice.textContent=err.name==='NotAllowedError'?'Mic blocked. Allow microphone access in site settings, then retry.':'Mic unavailable. Check your input and retry.';
+    }
+  };
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseMic()});
+  window.addEventListener('pagehide',releaseMic);
+  function sendTake(i){
+    if(!processor)return;
+    const take=views[i].take();
+    processor.port.postMessage({bank:i,pcm:take?.pcm,rate:take?.rate});
+  }
   const defaults=()=>({on:true,start:0,end:1,stretch:1,pitch:0,filter:20000,level:1,pan:0,jump:0,dub:false});
   const tapes=[defaults(),defaults()];
   const controls=[['stretch',.5,2,.01],['pitch',-12,12,1],['filter',0,1,.001],['level',0,1.5,.01],['pan',-1,1,.01]];
@@ -371,20 +427,31 @@ import {renderPattern} from './pattern.js';
     el.innerHTML='<header><strong>'+name+'</strong><output></output><button title="Restart loop">|◀</button></header><div class="tape"><canvas width="960" height="300"></canvas><i></i><b></b></div><div class="transport"><button>Play</button><button>+ Dub</button><button>Undo</button><button>Reset</button></div><div class="pots"></div>';
     const [restart,toggle,dub,undo,reset]=el.querySelectorAll('button');
     const wave=el.querySelector('.tape'),canvas=el.querySelector('canvas'),g=canvas.getContext('2d');
-    const data=renderPattern(12000),samples=i?data.lead:data.chords;
+    const data=renderPattern(12000),original=i?data.lead:data.chords;
+    let samples=original,take=null;
+    const rec=document.createElement('button');
+    el.querySelector('header').insertBefore(rec,restart);
+    rec.onclick=()=>{
+      if(!recNode)return;
+      if(recording===i){recNode.port.postMessage('finish');return}
+      if(recording>=0)return;
+      recording=i;
+      if(playing){s.on=false;syncAudio()}
+      recNode.port.postMessage('start');refreshDeck();
+    };
     function draw(){
       g.clearRect(0,0,960,300);g.fillStyle=i?'#ffb49f':'#e2ff82';
       for(let x=0;x<960;x++){
         let h=0;
-        for(let j=Math.floor(x*samples.length/960);j<(x+1)*samples.length/960;j++){
+        for(let j=Math.floor(x*samples.length/960);j<(x+1)*samples.length/960;j+=Math.max(1,Math.floor(samples.length/96000))){
           const relative=j/samples.length-s.start,len=s.end-s.start;
           const echo=s.start+((relative*2-len/8)%len+len)%len;
           h=Math.max(h,Math.abs(samples[j]+(s.dub?.48*samples[Math.floor(echo*samples.length)]:0)));
         }
-        h=Math.min(146,h*(i?620:290));g.fillRect(x,150-h,1,2*h);
+        h=Math.min(146,h*(take?Math.min(2800,138/take.peak):i?620:290));g.fillRect(x,150-h,1,2*h);
       }
     }
-    const save=()=>{history.push({...s});if(history.length>32)history.shift();undo.disabled=false};
+    const save=()=>{history.push({state:{...s},take});if(history.length>16)history.shift();undo.disabled=false};
     const ranges=[];
     function range(key,min,max,step,parent){
       const r=document.createElement('input');
@@ -415,10 +482,14 @@ import {renderPattern} from './pattern.js';
     }
     let prev='';
     function update(){
+      rec.hidden=!micStream;rec.disabled=recording>=0&&recording!==i;
+      rec.textContent=recording===i?'■ Finish':'● Rec';
+      rec.className=recording===i?'recording':'';
+      el.querySelector('strong').textContent=take?(i?'B · Mic':'A · Mic'):name;
       const stamp=[s.dub,s.start,s.end].join();
       if(prev!==stamp){draw();prev=stamp}
       wave.style.setProperty('--in',s.start*100+'%');wave.style.setProperty('--out',s.end*100+'%');
-      el.querySelector('output').textContent=((s.end-s.start)*240/88*s.stretch).toFixed(3)+' s';
+      el.querySelector('output').textContent=((s.end-s.start)*(take?samples.length/take.rate:240/88)*s.stretch).toFixed(3)+' s';
       for(const [key,r] of ranges){
         r.value=key==='filter'?Math.log(s.filter/40)/Math.log(500):s[key];
         if(r.parentNode===wave)continue;
@@ -439,9 +510,20 @@ import {renderPattern} from './pattern.js';
       part.value=tapes[0].on?(tapes[1].on?1:0):2;refreshDeck();
     };
     dub.onclick=()=>{save();s.dub=!s.dub;update()};
-    undo.onclick=()=>{const old=history.pop();if(old){const {on,jump}=s;Object.assign(s,old,{on,jump});update()}};
+    undo.onclick=()=>{const old=history.pop();if(old){const {on,jump}=s;Object.assign(s,old.state,{on,jump});if(old.take!==take)replace(old.take);update()}};
     reset.onclick=()=>{save();Object.assign(s,defaults(),{on:s.on,jump:s.jump+1});update()};
-    return {update,cursor:wave.querySelector('i')};
+    function replace(next){
+      take=next;samples=take?take.pcm:original;prev='';sendTake(i);
+    }
+    function load(pcm,rate){
+      save();let peak=.001;
+      for(let j=0;j<pcm.length;j++){
+        pcm[j]*=Math.min(1,j/(rate*.005),(pcm.length-1-j)/(rate*.005));
+        peak=Math.max(peak,Math.abs(pcm[j]));
+      }
+      Object.assign(s,defaults());replace({pcm,rate,peak});update();
+    }
+    return {load,take:()=>take,update,cursor:wave.querySelector('i')};
   });
   function refreshDeck(){
     all.textContent=playing?'■ Stop':'▶ Play both';
