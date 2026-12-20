@@ -195,6 +195,20 @@ extern "C" int al_native_tests(){
  auto shifted=render(tone,1.5,12,false);check(shifted->size()==144000,"R3 length");int crossings=0;for(int i=24001;i<48000;i++)if((*shifted)[(i-1)*2]<=0&&(*shifted)[i*2]>0)crossings++;check(std::abs(crossings*2-880)<35,"Independent pitch and duration");std::puts("PASS native R3 offline: independent 1.5x length / +12 semitones");
  auto padded=region(tone,.9,.5,true);check(padded->size()==48000,"Region extension length");check((*padded)[0]==0,"Reverse padded region");
  Core c;al_routes(&c,1);al_bank_set(&c,0,4,0);al_import(&c,0,tone.data(),Rate,"Tone");check(c.banks[0].layers.size()==1&&c.banks[0].frames==Rate,"Import");al_bank_set(&c,0,4,1);check(c.banks[0].destructive&&c.banks[0].layers.size()==1,"Destructive enable");al_import(&c,0,tone.data(),Rate,"Overdub");check(c.banks[0].layers.size()==1,"Destructive sum");check(std::abs((*c.banks[0].layers[0].original)[200]-tone[200]*2)<.001,"Destructive audio sum");al_command(&c,0,3);check(std::abs((*c.banks[0].layers[0].original)[200]-tone[200])<.001,"Undo destructive");al_command(&c,0,4);check(std::abs((*c.banks[0].layers[0].original)[200]-tone[200]*2)<.001,"Redo destructive");al_command(&c,0,5);check(c.banks[0].layers.empty(),"Clear");al_command(&c,0,3);check(c.banks[0].frames==Rate,"Undo clear duration");std::puts("PASS destructive/layers, audio summing, history and region extension");
+ for(int mono=0;mono<2;mono++){
+   Core track;
+   al_bank_set(&track,0,4,0);
+   al_bank_set(&track,0,31,mono);
+   al_command(&track,0,0);
+   al_bank_set(&track,0,31,!mono);
+   Audio signal(1024),output(1024);
+   for(int i=0;i<512;++i){signal[i*2]=.25f;signal[i*2+1]=.75f;}
+   for(int i=0;i<6;++i){al_input(&track,0,signal.data(),512);al_process(&track,output.data(),512);}
+   al_command(&track,0,6);al_poll(&track);
+   auto &samples=*track.banks[0].layers.at(0).original;
+   check(std::abs(samples.at(1024)-(mono?.5f:.25f))<1e-5 && std::abs(samples.at(1025)-(mono?.5f:.75f))<1e-5,"Record channel latch");
+ }
+ std::puts("PASS stereo and mono capture with mid-take setting changes");
  Core recorder;al_bank_set(&recorder,-1,5,0);al_bank_set(&recorder,0,4,0);al_bank_set(&recorder,0,11,1);al_bank_set(&recorder,0,12,-20);al_command(&recorder,0,0);Audio silent(1024),output(1024),signal(1024,.2f);al_input(&recorder,0,silent.data(),512);al_process(&recorder,output.data(),512);check(recorder.banks[0].waiting&&recorder.banks[0].captured==0,"Wait for input");for(int i=0;i<5;i++){al_input(&recorder,0,signal.data(),512);al_process(&recorder,output.data(),512);}al_command(&recorder,0,6);al_poll(&recorder);check(recorder.banks[0].layers.size()==1,"Triggered recording");check(std::abs((*recorder.banks[0].layers[0].original)[100]-.2f)<1e-6,"Clean recorded input");
  al_bank_set(&recorder,1,9,1);al_bank_set(&recorder,1,6,1);al_bank_set(&recorder,-1,0,300);al_bank_set(&recorder,-1,1,1);al_command(&recorder,1,0);for(int i=0;i<20;i++){al_input(&recorder,0,signal.data(),512);al_process(&recorder,output.data(),512);al_poll(&recorder);}check(recorder.banks[1].layers.size()==1,"Synchronized A-to-B capture");check(std::abs((*recorder.banks[1].layers[0].original)[6000]-.2f)<.002,"A-to-B clean routing");std::puts("PASS input trigger, clean capture, measured stop and A-to-B routing");
  for(int mode=0;mode<3;mode++){

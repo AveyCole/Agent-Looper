@@ -29,6 +29,13 @@ func swiftChecks()async throws {
     if let resource=Bundle.main.url(forResource:"AgentLooper",withExtension:"icns") {try check(CGImageSourceCreateWithURL(resource as CFURL,nil) != nil,"App icon decoding");print("PASS bundled app icon decoding")}else{throw AppError("Missing app icon")}
     let dir=FileManager.default.temporaryDirectory.appendingPathComponent("AgentLooper-check-\(UUID().uuidString)");try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true);defer{try? FileManager.default.removeItem(at:dir)}
     var audio=[Float](repeating:0,count:tone.count*2);for i in tone.indices{audio[i*2]=tone[i];audio[i*2+1]=tone[i]}
+    let monoFile=dir.appendingPathComponent("mono.wav")
+    try Media.write([0.25,0.75,-0.75,0.25],monoFile,mono:true)
+    let f=try AVAudioFile(forReading:monoFile)
+    try check(f.fileFormat.channelCount==1 && f.length==2,"Mono WAV format")
+    let buf=AVAudioPCMBuffer(pcmFormat:f.processingFormat,frameCapacity:2)!
+    try f.read(into:buf)
+    try check(buf.floatChannelData![0][0]==0.5 && buf.floatChannelData![0][1] == -0.25,"Mono export average")
     let wav=dir.appendingPathComponent("fixture.wav");try Media.write(audio,wav);let decoded=try await Media.read(wav);try check(decoded.left.count==48000&&decoded.right.count==48000&&zip(decoded.left,tone).allSatisfy({abs($0-$1)<0.00001}),"Float WAV import/export")
     print("PASS 48 kHz stereo Float32 WAV import/export")
     let finalized=dir.appendingPathComponent("fixture-final.m4a")
