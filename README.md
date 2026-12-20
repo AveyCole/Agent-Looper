@@ -10,7 +10,7 @@ Windows 1.9.3 · Mac 1.9.3
 
 Native Windows and Apple Silicon Mac audio loop pedal.
 
-[Download Windows 1.9.3](https://github.com/AveyCole/Agent-Looper/raw/refs/heads/main/Agent-Looper-Windows.zip) · [Download Mac 1.9.3 (Apple Silicon)](https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.3-macos-arm64/Agent-Looper-M1-Mac.zip) · [Android 1.9.1 APK](https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.1/Agent-Looper-1.9.1-Android.apk) · [Portable Windows ZIP](Agent-Looper-Windows.zip) · [Release notes](RELEASE-NOTES.md) · [Download page](https://aveycole.github.io/Agent-Looper/)
+[Download Windows 1.9.3](https://github.com/AveyCole/Agent-Looper/raw/refs/heads/main/Agent-Looper-Windows.zip) · [Download Mac 1.9.3 (Apple Silicon)](https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.3-macos-arm64/Agent-Looper-M1-Mac.zip) · [Android 1.9.3 APK](https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.3/Agent-Looper-1.9.3-Android.apk) · [Portable Windows ZIP](Agent-Looper-Windows.zip) · [Release notes](RELEASE-NOTES.md) · [Download page](https://aveycole.github.io/Agent-Looper/)
 
 ![Windows interface](docs/screenshot.png)
 
@@ -92,7 +92,7 @@ FX are baked into captured audio; destination FX still apply during playback. Us
 
 ## Android
 
-Android 1.9.1 is available in Releases. The android/ folder contains older source.
+Android 1.9.3 is available in Releases. Choose Blueprint or Studio in **Menu → Settings → Theme**. The android/ folder contains older source.
 
 ## License
 
