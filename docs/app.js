@@ -125,7 +125,7 @@ import {renderPattern} from './pattern.js';
   function syncAudio(){
     if(!processor||!playing)return;
     const keys=Object.keys(slots);
-    const state={tapes,names:keys.map(k=>choices[k]||slots[k][0]),mode:modeNow,
+    const state={sync:transport.value,bpm:+tempo.value,tapes,names:keys.map(k=>choices[k]||slots[k][0]),mode:modeNow,
       order:(modeNow==='serial'?order:keys).map(k=>keys.indexOf(k)),
       level:knobs.map(k=>k.value/100),links:knobs.map(k=>k.lfo),
       mods:mods.map(({wave,rate,depth})=>({wave,rate,depth})),
@@ -149,10 +149,10 @@ import {renderPattern} from './pattern.js';
     play.disabled=true;all.disabled=true;play.textContent='Loading…';
     try{
       ctx=new AudioContext();
-      await Promise.all([ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=mic3')]);
+      await Promise.all([ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=rev4')]);
       if(id!==generation)return;
       processor=new AudioWorkletNode(ctx,'agent-preview',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
-      processor.port.onmessage=e=>{if(id!==generation)return;e.data.phase.forEach((v,i)=>mods[i].phase=v);e.data.positions.forEach((v,i)=>views[i].cursor.style.left=v*100+"%")};
+      processor.port.onmessage=e=>{if(id!==generation)return;e.data.phase.forEach((v,i)=>mods[i].phase=v);e.data.waiting.forEach((v,i)=>views[i].waiting(v));e.data.positions.forEach((v,i)=>views[i].cursor.style.left=v*100+"%")};
       views.forEach((v,i)=>{if(v.take())sendTake(i)});processor.connect(ctx.destination);
       playing=true;syncAudio();play.textContent='■ Stop';
     }catch(err){
@@ -416,6 +416,9 @@ import {renderPattern} from './pattern.js';
     const take=views[i].take();
     processor.port.postMessage({bank:i,pcm:take?.pcm,rate:take?.rate});
   }
+  const transport=deck.querySelector('#sync-mode'),tempo=deck.querySelector('#deck-tempo');
+  transport.onchange=()=>{refreshDeck()};
+  tempo.onchange=()=>{tempo.value=Math.max(40,Math.min(240,+tempo.value||88));syncAudio()};
   const defaults=()=>({on:true,start:0,end:1,stretch:1,pitch:0,filter:20000,level:1,pan:0,jump:0,dub:false});
   const tapes=[defaults(),defaults()];
   const controls=[['stretch',.5,2,.01],['pitch',-12,12,1],['filter',0,1,.001],['level',0,1.5,.01],['pan',-1,1,.01]];
@@ -429,6 +432,10 @@ import {renderPattern} from './pattern.js';
     const wave=el.querySelector('.tape'),canvas=el.querySelector('canvas'),g=canvas.getContext('2d');
     const data=renderPattern(12000),original=i?data.lead:data.chords;
     let samples=original,take=null;
+    const flip=document.createElement('button');
+    flip.textContent='REV';flip.title='Swap start and end';
+    flip.onclick=()=>{save();[s.start,s.end]=[s.end,s.start];update()};
+    el.querySelector('header').insertBefore(flip,restart);
     const rec=document.createElement('button');
     el.querySelector('header').insertBefore(rec,restart);
     rec.onclick=()=>{
@@ -445,7 +452,7 @@ import {renderPattern} from './pattern.js';
         let h=0;
         for(let j=Math.floor(x*samples.length/960);j<(x+1)*samples.length/960;j+=Math.max(1,Math.floor(samples.length/96000))){
           const relative=j/samples.length-s.start,len=s.end-s.start;
-          const echo=s.start+((relative*2-len/8)%len+len)%len;
+          const echo=Math.min(.99999999,s.start+((relative*2-len/8)%len+len)%len);
           h=Math.max(h,Math.abs(samples[j]+(s.dub?.48*samples[Math.floor(echo*samples.length)]:0)));
         }
         h=Math.min(146,h*(take?Math.min(2800,138/take.peak):i?620:290));g.fillRect(x,150-h,1,2*h);
@@ -461,8 +468,14 @@ import {renderPattern} from './pattern.js';
       r.onkeydown=e=>{if(e.key.startsWith('Arrow')||['Home','End'].includes(e.key))save()};
       r.oninput=()=>{
         let v=+r.value;
-        if(key==='start')v=Math.min(v,s.end-.05);
-        if(key==='end')v=Math.max(v,s.start+.05);
+        if(key==='start'||key==='end'){
+          const other=key==='start'?s.end:s.start;
+          if(Math.abs(v-other)<.02){
+            const dir=other<.02?1:other>.98?-1:v===other?Math.sign(s[key]-other):Math.sign(v-other);
+            v=other+.02*dir;
+          }
+        }
+        
         s[key]=key==='filter'?40*500**v:v;
         update();
       };
@@ -482,25 +495,29 @@ import {renderPattern} from './pattern.js';
     }
     let prev='';
     function update(){
-      rec.hidden=!micStream;rec.disabled=recording>=0&&recording!==i;
+      flip.setAttribute('aria-pressed',s.start>s.end);rec.hidden=!micStream;rec.disabled=recording>=0&&recording!==i;
       rec.textContent=recording===i?'■ Finish':'● Rec';
       rec.className=recording===i?'recording':'';
       el.querySelector('strong').textContent=take?(i?'B · Mic':'A · Mic'):name;
       const stamp=[s.dub,s.start,s.end].join();
       if(prev!==stamp){draw();prev=stamp}
-      wave.style.setProperty('--in',s.start*100+'%');wave.style.setProperty('--out',s.end*100+'%');
-      el.querySelector('output').textContent=((s.end-s.start)*(take?samples.length/take.rate:240/88)*s.stretch).toFixed(3)+' s';
+      wave.style.setProperty('--in',Math.min(s.start,s.end)*100+'%');wave.style.setProperty('--out',Math.max(s.start,s.end)*100+'%');
+      const locked=i&&transport.value==='lock'&&tapes[0].on&&s.on;
+      const duration=locked?views[0].duration():seconds();
+      el.querySelector('output').textContent=(s.start>s.end?'◀ REV ':'')+duration.toFixed(3)+' s';
       for(const [key,r] of ranges){
         r.value=key==='filter'?Math.log(s.filter/40)/Math.log(500):s[key];
         if(r.parentNode===wave)continue;
+        r.disabled=!!locked&&key==='stretch';
         const label=r.parentNode;
         label.style.setProperty('--rot',270*(r.value-r.min)/(r.max-r.min)+'deg');
-        r.setAttribute('aria-valuetext',label.querySelector('output').textContent=format(key,s[key]));
+        r.setAttribute('aria-valuetext',label.querySelector('output').textContent=r.disabled?'SYNC':format(key,s[key]));
       }
-      toggle.textContent=playing&&s.on?'Ⅱ Pause':'▶ Play';
+      waiting(false);
       toggle.classList.toggle('lit',playing&&s.on);
       dub.textContent=s.dub?'− Dub':'+ Dub';dub.setAttribute('aria-pressed',s.dub);
       undo.disabled=!history.length;
+      if(!i&&transport.value==='lock')views[1].update();
       if(!playing)wave.querySelector('i').style.left=s.start*100+'%';
     }
     restart.onclick=()=>{s.jump++;wave.querySelector('i').style.left=s.start*100+'%'};
@@ -523,7 +540,9 @@ import {renderPattern} from './pattern.js';
       }
       Object.assign(s,defaults());replace({pcm,rate,peak});update();
     }
-    return {load,take:()=>take,update,cursor:wave.querySelector('i')};
+    function seconds(){return Math.abs(s.end-s.start)*(take?samples.length/take.rate:240/88)*s.stretch}
+    function waiting(v){toggle.textContent=v?'Cancel':playing&&s.on?'Ⅱ Pause':'▶ Play';toggle.classList.toggle('queued',v)}
+    return {duration:seconds,waiting,load,take:()=>take,update,cursor:wave.querySelector('i')};
   });
   function refreshDeck(){
     all.textContent=playing?'■ Stop':'▶ Play both';

@@ -8,14 +8,17 @@ class Tape {
   }
   read(pos){
     const a=this.data,n=a.length,x=((pos%this.len)+this.len)%this.len;
-    const idx=this.start+x|0;
-    return a[idx]+(a[(idx+1)%n]-a[idx])*(x%1);
+    const i=Math.floor(x),idx=this.start+this.dir*i;
+    const next=i+1===this.len?this.start:idx+this.dir;
+    return a[idx]+(a[next]-a[idx])*(x%1);
   }
   setup(s){
     const n=this.data.length;
-    this.start=Math.round(n*s.start);this.len=Math.round(n*s.end)-this.start;
-    if(this.jump!==s.jump||this.pos>=this.len||this.origin!==this.start){
-      this.pos=0;this.jump=s.jump;this.origin=this.start;this.fade=1;this.old=this.last;
+    this.dir=s.start>s.end?-1:1;
+    this.start=Math.round(n*s.start)-(this.dir<0?1:0);
+    this.len=Math.max(1,Math.abs(Math.round(n*s.end)-Math.round(n*s.start)));
+    if(this.jump!==s.jump||this.pos>=this.len||this.origin!==this.start||this.direction!==this.dir){
+      this.pos=0;this.jump=s.jump;this.origin=this.start;this.direction=this.dir;this.fade=1;this.old=this.last;
     }
     this.step=(this.scale||1)/s.stretch;this.shift=(this.scale||1)*2**(s.pitch/12)-this.step;
     this.alpha=1-Math.exp(-tau*s.filter/sr);
@@ -36,7 +39,7 @@ class Tape {
     if(this.dub)y+=.48*this.read(p*2-this.len/8);
     if(this.fade>0){y+=(this.old-y)*this.fade;this.fade-=1/(sr*.008)}
     this.last=y;this.pos+=this.step;
-    if(this.pos>=this.len){this.pos-=this.len;this.old=y;this.fade=1}
+    if(this.pos>=this.len){this.pos%=this.len;this.wrapped=true;this.old=y;this.fade=1}
     this.low+=this.alpha*(y-this.low);
     return this.low*this.gain;
   }
@@ -124,13 +127,36 @@ class Preview extends AudioWorkletProcessor{
     this.state=this.pending;this.pending=null}
     const s=this.state,out=outputs[0];
     if(!s)return true;
-    const [a,b,c]=s.order;this.tapes.forEach((t,i)=>t.setup(s.tapes[i]));
+    const [a,b,c]=s.order;const [A,B]=this.tapes;
+    const bar=Math.round(sr*240/s.bpm);
+    this.tapes.forEach((t,i)=>{
+      const config=s.tapes[i];
+      const launch=config.on&&(!t.enabled||t.jump!==config.jump);
+      t.setup(config);
+      if(!config.on||this.sync!==s.sync)t.wait=false;
+      if(launch&&this.t&&config.on){
+        if(s.sync==='bar')t.wait='bar';
+        if(i&&s.sync==='cycle'&&s.tapes[0].on)t.wait='cycle';
+      }
+      if(t.wait==='cycle'&&!s.tapes[0].on)t.wait=false;
+      t.enabled=config.on;
+    });
+    this.sync=s.sync;
+    const lock=s.sync==='lock'&&A.enabled&&B.enabled;
+    if(lock){
+      B.step=A.step*B.len/A.len;
+      B.shift=(B.scale||1)*2**(s.tapes[1].pitch/12)-B.step;
+      B.pos=A.pos*B.len/A.len;
+    }
     for(let i=0;i<out[0].length;i++,this.t++){
       const t=this.t;
       this.lead+=(s.lead-this.lead)*.002;
       this.volume+=((this.stopping?0:s.volume)-this.volume)*.002;
       this.mix+=((this.pending?0:s.mix)-this.mix)*.002;
-      const A=this.tapes[0],B=this.tapes[1],va=A.next(),vb=B.next();
+      if(A.wait&&t%bar===0){A.wait=false;A.pos=0}
+      if(B.wait&&(B.wait==='bar'?t%bar===0:A.wrapped)){B.wait=false;B.pos=0}
+      A.wrapped=false;
+      const va=A.wait?0:A.next(),vb=B.wait?0:B.next();
       for(let j=0;j<4;j++)this.phase[j]=(this.phase[j]+s.mods[j].rate/sr)%1;
       for(let j=0;j<3;j++){
         let v=s.level[j],id=s.links[j];
@@ -150,7 +176,7 @@ class Preview extends AudioWorkletProcessor{
         out[ch][i]=this.volume*Math.tanh(1.35*(x+this.mix*(first+second+last)));
       }
     }
-    if(this.t%2048===0)this.port.postMessage({phase:this.phase,positions:this.tapes.map(t=>(t.start+t.pos)/t.data.length)});
+    if(this.t%2048===0)this.port.postMessage({waiting:this.tapes.map(t=>!!t.wait),phase:this.phase,positions:this.tapes.map(t=>(t.start+t.dir*t.pos+(t.dir<0?1:0))/t.data.length)});
     return !this.stopping||this.volume>.00001;
   }
 }
