@@ -2,15 +2,17 @@ import {renderPattern} from './pattern.js';
 // Browser audition engine. Faded Signal factory pattern, D Dorian, 88 BPM.
 const rates=[.5,.75,1.5,2],intervals=[.5,2,1.5,1];
 const sr=sampleRate, tau=2*Math.PI;
+// Shared Hann window avoids repeated transcendental calls in each grain.
+const hann=Float32Array.from({length:4096},(_,i)=>.5-.5*Math.cos(tau*i/4096));
 class Tape {
   constructor(data){
     this.data=data;this.pos=0;this.gain=0;this.low=0;this.pan=0;this.phase=0;this.delta=0;this.last=0;this.fade=0;
   }
   read(pos){
-    const a=this.data,n=a.length,x=((pos%this.len)+this.len)%this.len;
+    const a=this.data,n=a.length,x=pos>=0&&pos<this.len?pos:pos-Math.floor(pos/this.len)*this.len;
     const i=Math.floor(x),idx=this.start+this.dir*i;
     const next=i+1===this.len?this.start:idx+this.dir;
-    return a[idx]+(a[next]-a[idx])*(x%1);
+    return a[idx]+(a[next]-a[idx])*(x-i);
   }
   setup(s){
     const n=this.data.length;
@@ -50,29 +52,50 @@ class Effect {
     this.buf=new Float32Array(2**Math.ceil(Math.log2(sr*1.3)));
     this.mask=this.buf.length-1;
     this.combs=[.0297,.0371,.0411,.0437,.0531,.0617].map(t=>new Float32Array(Math.round(sr*(t+.0013*ch))));
+    this.name='';this.wet=0;
+    this.damp=new Float32Array(6);
+    this.diffusers=[.0047,.0023,.0017].map(t=>new Float32Array(Math.round(sr*(t+.00013*ch))));
     this.low=0;this.fb=0;this.z=new Float32Array(4);
   }
-  clear(){
-    this.buf.fill(0);
-    this.z.fill(0);
-    for(const line of this.combs)line.fill(0);
-    this.low=this.fb=0;
-  }
+  // Invalidate old history by age instead of zeroing large buffers on the audio thread.
   read(pos){
+    if(pos<this.since)return 0;
     const i=Math.floor(pos),a=pos-i;
     return this.buf[i&this.mask]*(1-a)+this.buf[(i+1)&this.mask]*a;
   }
+  process(x,t,name){
+    if(this.name!==name){
+      if(this.wet>0){
+        this.wet=Math.max(0,this.wet-1/(sr*.024));
+      }else{
+        this.name=name;this.since=t;this.grainPhase=0;this.low=this.fb=0;
+        this.z.fill(0);this.damp.fill(0);
+      }
+    }else if(this.wet<1)this.wet=Math.min(1,this.wet+1/(sr*.045));
+    return this.run(x,t,this.name)*this.wet;
+  }
   run(x,t,name){
+    const age=t-this.since;
     const b=this.buf,m=this.mask,c=this.ch;
     if(name==='Hall'||name==='Room'||name==='PS1 SPU'){
       let sum=0;
       const ps=name==='PS1 SPU',decay=name==='Room' ? .57:ps ? .81:.887;
       for(let j=0;j<6;j++){
         const line=this.combs[j];
-        const i=t%line.length,v=line[i];sum+=v;
-        line[i]=x+v*decay;
+        const i=t%line.length,v=age<line.length?0:line[i];
+        this.damp[j]+=(v-this.damp[j])*(ps ? .32:.61);
+        sum+=v;
+        line[i]=x+this.damp[j]*decay;
       }
-      this.low+=(sum*.27-this.low)*(ps ? .18:.45);
+      // Short all-pass stages diffuse the parallel comb reflections.
+      let y=sum*.19;
+      for(let j=0;j<3;j++){
+        const line=this.diffusers[j],i=t%line.length;
+        const v=age<line.length?0:line[i];
+        const next=v-.62*y;
+        line[i]=y+.62*next;y=next;
+      }
+      this.low+=(y-this.low)*(ps ? .18:.65);
       return ps?Math.round(this.low*2048)/2048:this.low;
     }
     if(name==='Saturator')return Math.tanh(5*x)*.52;
@@ -91,16 +114,17 @@ class Effect {
       b[t&m]=x+this.fb*(echo ? .52:.22);
       let sum=0;
       for(let j=0;j<4;j++){
-        const p=(t/len+j*.25)%1,rate=crystal?2:cloud?rates[j]:intervals[j];
+        let p=this.grainPhase+j*.25;if(p>=1)p--;const rate=crystal?2:cloud?rates[j]:intervals[j];
         const pos=t-sr*((echo||crystal ? .34:.025)+j*.024+c*.012)-len*(rate>1?(rate-1)*(1-p):(1-rate)*p);
-        sum+=this.read(pos)*(.5-.5*Math.cos(tau*p));
+        sum+=this.read(pos)*hann[(p*4096)|0];
       }
-      return this.fb=sum*.57;
+      this.grainPhase+=1/len;if(this.grainPhase>=1)this.grainPhase--;
+      this.low+=(sum*.48-this.low)*.69;return this.fb=this.low;
     }
     const tape=name==='Tape Echo',pots=name==='POTS';
     const time=name==='Ping-Pong'?(c?1:.5):tape ? .75:.5;
     let y=this.read(t-sr*(time*60/88+(tape ? .002*Math.sin(t*5/sr):0)));
-    if(pots)y=Math.round(b[(t-t%Math.round(sr/12000)-Math.round(sr*time*60/88))&m]*128)/128;
+    if(pots)y=age<Math.round(sr*time*60/88)+Math.round(sr/12000)?0:Math.round(b[(t-t%Math.round(sr/12000)-Math.round(sr*time*60/88))&m]*128)/128;
     this.low+=(y-this.low)*(tape ? .14:.69);
     b[t&m]=x+this.low*(tape ? .58:.41);
     return this.low;
@@ -110,7 +134,7 @@ class Preview extends AudioWorkletProcessor{
   constructor(){
     super();this.pattern=renderPattern(sr);this.tapes=[new Tape(this.pattern.chords),new Tape(this.pattern.lead)];this.t=0;this.effects=[0,1].map(c=>[0,1,2].map(()=>new Effect(c)));
     this.level=[0,0,0];this.mix=0;this.lead=0;this.volume=0;
-    this.phase=[0,0,0,0];
+    this.phase=[0,0,0,0];this.limit=1;
     this.port.onmessage=e=>{
       if(e.data.bank!==undefined){
         const {bank,pcm,rate}=e.data;
@@ -118,18 +142,15 @@ class Preview extends AudioWorkletProcessor{
         tape.scale=pcm?rate/sr:1;
         this.tapes[bank]=tape;return;
       }
-      if(e.data.stop){this.stopping=true;return}if(this.state&&(this.state.mode!==e.data.mode||this.state.names.join()!==e.data.names.join()||this.state.order.join()!==e.data.order.join()))this.pending=e.data;else {this.pending=null;this.state=e.data}};
+      if(e.data.stop){this.stopping=true;return}if(this.state&&(this.state.mode!==e.data.mode||this.state.order.join()!==e.data.order.join()))this.pending=e.data;else {this.pending=null;this.state=e.data}};
   }
   process(inputs,outputs){
-    if(this.pending&&this.mix<.001){for(let i=0;i<3;i++)if(this.state.names[i]!==this.pending.names[i]){
-      this.effects[0][i].clear();this.effects[1][i].clear();
-    }
-    this.state=this.pending;this.pending=null}
+    if(this.pending&&this.mix<.001){this.state=this.pending;this.pending=null}
     const s=this.state,out=outputs[0];
     if(!s)return true;
     const [a,b,c]=s.order;const [A,B]=this.tapes;
     const bar=Math.round(sr*240/s.bpm);
-    this.tapes.forEach((t,i)=>{
+    for(let i=0;i<2;i++){const t=this.tapes[i];
       const config=s.tapes[i];
       const launch=config.on&&(!t.enabled||t.jump!==config.jump);
       t.setup(config);
@@ -140,7 +161,7 @@ class Preview extends AudioWorkletProcessor{
       }
       if(t.wait==='cycle'&&!s.tapes[0].on)t.wait=false;
       t.enabled=config.on;
-    });
+    }
     this.sync=s.sync;
     const lock=s.sync==='lock'&&A.enabled&&B.enabled;
     if(lock){
@@ -157,7 +178,7 @@ class Preview extends AudioWorkletProcessor{
       if(B.wait&&(B.wait==='bar'?t%bar===0:A.wrapped)){B.wait=false;B.pos=0}
       A.wrapped=false;
       const va=A.wait?0:A.next(),vb=B.wait?0:B.next();
-      for(let j=0;j<4;j++)this.phase[j]=(this.phase[j]+s.mods[j].rate/sr)%1;
+      for(let j=0;j<4;j++){this.phase[j]+=s.mods[j].rate/sr;if(this.phase[j]>=1)this.phase[j]--;}
       for(let j=0;j<3;j++){
         let v=s.level[j],id=s.links[j];
         if(id>=0){
@@ -169,11 +190,18 @@ class Preview extends AudioWorkletProcessor{
       }
       for(let ch=0;ch<2;ch++){
         const side=ch?1:-1;const x=va*Math.sqrt(1+side*A.pan)+vb*Math.sqrt(1+side*B.pan);const fx=this.effects[ch],l=this.level,n=s.names;
-        const first=fx[a].run(x,t,n[a])*l[a];
+        const first=fx[a].process(x,t,n[a])*l[a];
         const mid=x+first;
-        const second=fx[b].run(s.mode==='parallel'?x:mid,t,n[b])*l[b];
-        const last=fx[c].run(s.mode==='parallel'?x:s.mode==='split'?mid:mid+second,t,n[c])*l[c];
-        out[ch][i]=this.volume*Math.tanh(1.35*(x+this.mix*(first+second+last)));
+        const second=fx[b].process(s.mode==='parallel'?x:mid,t,n[b])*l[b];
+        const last=fx[c].process(s.mode==='parallel'?x:s.mode==='split'?mid:mid+second,t,n[c])*l[c];
+        out[ch][i]=x+this.mix*(first+second+last);
+      }
+      // Linked peak control keeps quiet passages linear and preserves stereo balance.
+      const peak=Math.max(Math.abs(out[0][i]),Math.abs(out[1][i]));
+      this.limit=Math.min(this.limit+(1-this.limit)*.00015,.83/Math.max(.83,peak));
+      const gain=this.volume*this.limit;
+      for(let ch=0;ch<2;ch++){
+        out[ch][i]*=gain;
       }
     }
     if(this.t%2048===0)this.port.postMessage({waiting:this.tapes.map(t=>!!t.wait),phase:this.phase,positions:this.tapes.map(t=>(t.start+t.dir*t.pos+(t.dir<0?1:0))/t.data.length)});

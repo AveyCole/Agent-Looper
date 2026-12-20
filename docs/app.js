@@ -148,8 +148,8 @@ import {renderPattern} from './pattern.js';
     const id=++generation;
     play.disabled=true;all.disabled=true;play.textContent='Loading…';
     try{
-      ctx=new AudioContext();
-      await Promise.all([ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=rev4')]);
+      ctx=new AudioContext({latencyHint:'balanced'});
+      await Promise.all([ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=smooth5')]);
       if(id!==generation)return;
       processor=new AudioWorkletNode(ctx,'agent-preview',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
       processor.port.onmessage=e=>{if(id!==generation)return;e.data.phase.forEach((v,i)=>mods[i].phase=v);e.data.waiting.forEach((v,i)=>views[i].waiting(v));e.data.positions.forEach((v,i)=>views[i].cursor.style.left=v*100+"%")};

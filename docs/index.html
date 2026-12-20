@@ -13,8 +13,8 @@
   <meta property="og:url" content="https://aveycole.github.io/Agent-Looper/">
   <meta property="og:image" content="https://aveycole.github.io/Agent-Looper/blueprint-loops.png">
   <link rel="icon" href="favicon.svg?v=blueprint196" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=rev4">
-  <script type="module" src="app.js?v=rev4" defer></script>
+  <link rel="stylesheet" href="style.css?v=smooth5">
+  <script type="module" src="app.js?v=smooth5" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -59,6 +59,7 @@
       <div class="section-heading"><div><p class="eyebrow">01 / THE LOOPERS</p><h2 id="workflow-title">That loop you like is going to come back in style</h2></div><p>Use a hardware-style destructive loop, or keep passes as separate layers. Add a second looper for phrases of different lengths.</p></div>
       <div class="screen-frame">
         <div class="screen-toolbar"><div class="screen-tabs" role="group" aria-label="App screenshot"><button class="is-active" type="button" data-screen="loops" aria-pressed="true">Loopers</button><button type="button" data-screen="effects" aria-pressed="false">Effects</button><button type="button" data-screen="lfo" aria-pressed="false">LFO</button></div><a id="screen-full" href="blueprint-loops.png" target="_blank" rel="noopener">Open screenshot <span aria-hidden="true">↗</span><span class="sr"> in a new tab</span></a></div>
+        <p class="demo-note">Browser demo · The full app offers more features, richer effects and higher audio quality. Playback here can vary by device.</p>
         <div id="deck"><div class="deck-top"><strong>AGENT LOOPER</strong><label class="tempo"><input id="deck-tempo" type="number" min="40" max="240" value="88" aria-label="Bar clock BPM"> BPM</label>
 <label>Sync <select id="sync-mode"><option value="free">Free</option><option value="bar">Next bar · 4/4</option><option value="cycle">B on A restart</option><option value="lock">Warp B to A</option></select></label><button id="rack-link">FX + LFO ↓</button><button id="mic" aria-pressed="false">Enable mic</button><button id="both">▶ Play both</button></div><div id="mic-note" role="status"></div><div class="pair"></div></div>
         <div class="screen-body" id="screen-body" hidden><img id="app-screen" src="blueprint-loops.png" width="1156" height="736" alt="Actual Agent Looper Windows interface showing two loopers of different lengths, waveform handles and recording controls" loading="lazy"></div>
@@ -83,7 +84,7 @@
 <select aria-label="LFO waveform"><option>Sine</option><option>Triangle</option><option>Square</option><option>Saw</option></select>
 <label>Rate<input id="mod-rate" type="range" min="0.05" max="3" step="0.05"><output></output></label>
 <label>Depth<input id="mod-depth" type="range" min="0" max="100"><output></output></label>
-</div><p>Drag dials vertically. Double-click to reset. Browser effects approximate the app’s sound.</p></div></div>
+</div><p>Drag dials vertically. Double-click to reset. This demo uses simplified FX. The full app has more features and higher-quality audio.</p></div></div>
 <div class="effect-list">
           <article><span class="fx-index mono">01</span><div><h3>Grain</h3><p>Granular / Clouds / Cloud Delay</p><span>Freeze, density, spray, stereo spread and dry/wet. Grain sizes from 2 ms to 1 second.</span></div><span class="dial dial-grain" aria-hidden="true"></span></article>
           <article><span class="fx-index mono">02</span><div><h3>Delay</h3><p>Delay / Ping-Pong / POTS</p><span>Tempo-synced divisions, feedback, and the 12 kHz, 8-bit character of POTS.</span></div><span class="dial dial-delay" aria-hidden="true"></span></article>
