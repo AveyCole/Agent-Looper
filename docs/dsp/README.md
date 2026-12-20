@@ -6,7 +6,7 @@ WindowsDSP.hpp is the unmodified built-in stereo FX engine from Agent Looper for
 
     zig c++ -target wasm32-wasi -std=c++17 -O3 -DNDEBUG -fno-exceptions -fno-rtti -c Web.cpp -o Web.o
     zig c++ -target wasm32-wasi -std=c++17 -O3 -fno-exceptions -fno-rtti -c Alloc.cpp -o Alloc.o
-    zig cc -target wasm32-wasi -mexec-model=reactor -O3 -Wl,--export=init -Wl,--export=render Web.o Alloc.o -o agent.wasm
+    zig cc -target wasm32-wasi -mexec-model=reactor -O3 -Wl,--export=init -Wl,--export=render -Wl,--export=parameter Web.o Alloc.o -o agent.wasm
 
 Copy agent.wasm to the parent directory for deployment. Run the optional comparison in a scratch copy of this directory, keeping the generated binary next to compare.cjs.
 

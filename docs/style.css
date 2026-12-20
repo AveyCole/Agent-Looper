@@ -137,3 +137,38 @@
 .demo-note{margin:0;padding:12px 3%;font-size:13px;line-height:1.55;color:var(--muted);background:var(--ink);border-top:1px solid var(--line)}
 
 #engine-status:empty{display:none}#engine-status{color:var(--lime)}#freeze:disabled{opacity:.55;cursor:default}
+
+#live-rack{background:#123fa9;color:var(--text);font:12px var(--mono);padding:3%;container-type:inline-size}
+#live-rack header,.fxrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#live-rack header{padding-bottom:16px;border-bottom:2px solid var(--lime);margin-bottom:15px}
+#live-rack strong{font:bold clamp(17px,3cqw,32px) Arial;margin-right:auto}
+#live-rack input{accent-color:var(--lime);min-width:0}
+#live-rack button,#live-rack select{padding:10px 8px;font:inherit;background:#163795;color:inherit;border:1px solid #819ee3;border-radius:6px;cursor:pointer;text-transform:uppercase}
+#live-rack button[aria-pressed=true],#live-rack button.target{background:var(--lime);color:var(--ink)}
+#live-rack button:hover,.sends .target{outline:2px solid var(--lime)}
+#live-rack .movable{touch-action:none;cursor:grab}
+.rack-layout{display:grid;grid-template-columns:24% 1fr;gap:2%;align-items:start}
+.rack-layout>div,.rack-layout aside{display:grid;gap:10px;padding:10px;background:#163795;min-width:0}
+.fxrow button{flex:1}
+#live-rack .pots{display:grid;gap:14px 4px;padding-block:14px}
+.params{grid-template-columns:repeat(3,1fr)}
+.sends{grid-template-columns:repeat(2,1fr)}
+#live-rack .pots small{font:inherit}
+#live-rack .pots select{display:block;max-width:100%;margin:12px auto}
+#live-rack .mod-grid{width:min(230px,100%);margin:auto}
+#live-rack .mod-settings{width:min(360px,100%);margin:auto}
+@container(max-width:760px){
+.rack-layout{display:block}
+.rack-layout aside{grid-template-columns:repeat(3,1fr);gap:5px}
+.rack-layout aside .fxrow,.sends,.rack-layout aside button:last-child{grid-column:1/-1}
+.sends{grid-template-columns:repeat(4,1fr)}
+#live-rack button,#live-rack select{font-size:10px;padding-inline:4px}
+#live-rack header input{width:85px}
+}
+
+.instrument .tape{height:clamp(80px,9vw,138px);margin-top:8px}
+.instrument .loop-label button{font:12px var(--mono);color:var(--lime);cursor:pointer;border:1px solid #819ee3;background:var(--ink);padding:6px 10px;border-radius:4px}
+.instrument .loop-duration{margin-left:auto;margin-right:14px}
+.instrument .visual-label{cursor:pointer}
+#live-rack .mod-grid button{touch-action:none}
+#live-rack .automation{max-width:380px;margin:18px auto 0}#live-rack button:disabled{opacity:.55;cursor:default}

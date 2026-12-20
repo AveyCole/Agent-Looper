@@ -141,11 +141,13 @@ class Preview extends AudioWorkletProcessor{
         for(const entry of WebAssembly.Module.imports(module)){
           (imports[entry.module]??={})[entry.name]=()=>{throw Error(entry.name)};
         }
-        const api=new WebAssembly.Instance(module,imports).exports;
-        api._initialize?.();
-        const ptr=api.init();
-        this.block=new Float32Array(api.memory.buffer,ptr,4096*5);
-        this.native=api;
+        this.engines=[0,1].map(()=>{
+          const api=new WebAssembly.Instance(module,imports).exports;
+          api._initialize?.();
+          const ptr=api.init();
+          return {api,block:new Float32Array(api.memory.buffer,ptr,4096*5)};
+        });
+        this.native=true;
       }catch(e){console.warn(e)}
     }
 this.pattern=renderPattern(sr);this.tapes=[new Tape(this.pattern.chords),new Tape(this.pattern.lead)];this.t=0;this.effects=[0,1].map(c=>[0,1,2].map(()=>new Effect(c)));
@@ -191,7 +193,15 @@ this.pattern=renderPattern(sr);this.tapes=[new Tape(this.pattern.chords),new Tap
       B.shift=(B.scale||1)*2**(s.tapes[1].pitch/12)-B.step;
       B.pos=A.pos*B.len/A.len;
     }
-    const count=out[0].length,block=this.block;
+    const count=out[0].length;
+    if(s.native&&this.loaded!==s){
+      for(let k=0;k<2;k++){
+        const api=this.engines[k].api;
+        for(let j=0;j<s.params.length-1;j++)api.parameter(j,s.params[j]);
+        api.parameter(s.params.length-1,s.banks[k].filter);
+      }
+      this.loaded=s;
+    }
     for(let i=0;i<count;i++,this.t++){
       const t=this.t;
       this.lead+=(s.lead-this.lead)*.002;
@@ -202,7 +212,7 @@ this.pattern=renderPattern(sr);this.tapes=[new Tape(this.pattern.chords),new Tap
       A.wrapped=false;
       const va=A.wait?0:A.next(),vb=B.wait?0:B.next();
       for(let j=0;j<4;j++){this.phase[j]+=s.mods[j].rate/sr;if(this.phase[j]>=1)this.phase[j]--;}
-      for(let j=0;j<3;j++){
+      if(!s.native)for(let j=0;j<3;j++){
         let v=s.level[j],id=s.links[j];
         if(id>=0){
           const p=this.phase[id],m=s.mods[id];
@@ -213,9 +223,21 @@ this.pattern=renderPattern(sr);this.tapes=[new Tape(this.pattern.chords),new Tap
       }
       if(s.native){
         const j=i*5;
-        this.dry[2*i]=block[j]=va*Math.sqrt(1-A.pan)+vb*Math.sqrt(1-B.pan);
-        this.dry[2*i+1]=block[j+1]=va*Math.sqrt(1+A.pan)+vb*Math.sqrt(1+B.pan);
-        for(let k=0;k<3;k++)block[j+2+k]=this.level[k];
+        for(let h=0;h<2;h++){
+          const block=this.engines[h].block,tape=this.tapes[h],x=h?vb:va,bank=s.banks[h];
+          block[j]=x*Math.sqrt(1-tape.pan);block[j+1]=x*Math.sqrt(1+tape.pan);
+          for(let k=0;k<3;k++){
+            let v=bank.levels[k]/100;
+            const id=bank.links[k];
+            if(id>=0){
+              const p=this.phase[id],m=s.mods[id];
+              v+=m.depth/100*(m.wave===0?Math.sin(tau*p):m.wave===1?1-4*Math.abs(p-.5):m.wave===2?(p<.5?1:-1):2*p-1);
+            }
+            block[j+2+k]=Math.max(0,Math.min(1,v));
+          }
+        }
+        this.dry[2*i]=this.engines[0].block[j]+this.engines[1].block[j];
+        this.dry[2*i+1]=this.engines[0].block[j+1]+this.engines[1].block[j+1];
         continue;
       }
       for(let ch=0;ch<2;ch++){
@@ -227,12 +249,12 @@ this.pattern=renderPattern(sr);this.tapes=[new Tape(this.pattern.chords),new Tap
         this.dry[i*2+ch]=x;out[ch][i]=first+second+last;
       }
     }
-    if(s.native)this.native.render(count,...s.types,s.route,s.serial,s.bpm,s.freeze?1:0);
+    if(s.native)for(let h=0;h<2;h++)this.engines[h].api.render(count,...s.types,s.route,s.serial,s.bpm,s.banks[h].freeze?1:0);
     for(let i=0;i<count;i++){
       this.volume+=((this.stopping?0:s.volume)-this.volume)*.002;
       this.mix+=((this.pending?0:s.mix)-this.mix)*.002;
       for(let ch=0;ch<2;ch++){
-        const wet=s.native?block[i*5+ch]:out[ch][i];
+        const wet=s.native?this.engines[0].block[i*5+ch]+this.engines[1].block[i*5+ch]:out[ch][i];
         out[ch][i]=this.dry[i*2+ch]+this.mix*wet;
       }
       // Linked peak control keeps quiet passages linear and preserves stereo balance.
