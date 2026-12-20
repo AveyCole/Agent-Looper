@@ -57,8 +57,8 @@ import {renderPattern} from './pattern.js';
   };
   const slots = {
     GRAIN: ['Granular', 'Clouds', 'Cloud Delay'],
-    DELAY: ['Delay', 'Ping-Pong', 'POTS', 'Crystal'],
-    REVERB: ['Hall', 'Room', 'PS1 SPU']
+    DELAY: ['Delay', 'Ping-Pong', 'POTS', 'Crystal', 'Tape Echo'],
+    REVERB: ['Hall', 'Room', 'PS1 SPU', 'Bloom', 'Resonator']
   };
   const choices = {};
   const screen = document.querySelector('#screen-body');
@@ -94,8 +94,8 @@ import {renderPattern} from './pattern.js';
     }
     heading(key+'  /  SWAP PREVIEW');
     slots[key].forEach(name => option(name,()=>choose(name === slots[key][0] ? null : name),name === (choices[key] || slots[key][0])));
-    heading('REPLACE WITH VST3 · EXAMPLES');
-    ['Tape Echo','Chorus','Phaser','Saturator'].forEach(name=>option(name,()=>choose(name),choices[key]===name));
+    heading('SIMULATED PLUG-INS · BROWSER FX');
+    ['Chorus','Phaser','Saturator'].forEach(name=>option(name,()=>choose(name),choices[key]===name));
     option('Restore original',()=>choose(null));
     option('Close',()=>popup.close());
     const r = anchor.getBoundingClientRect();
@@ -121,11 +121,17 @@ import {renderPattern} from './pattern.js';
     bindSwap(button);
   });
   const play=document.querySelector('#listen'),dry=document.querySelector('#dry'),part=document.querySelector('#part'),volume=document.querySelector('#volume');
+  const engineStatus=document.querySelector('#engine-status'),freeze=document.querySelector('#freeze');
+  let wasm;
+  freeze.onclick=()=>{freeze.setAttribute('aria-pressed',freeze.getAttribute('aria-pressed')!=='true');syncAudio()};
   let ctx,processor,playing=false,generation=0,previous='';
   function syncAudio(){
     if(!processor||!playing)return;
     const keys=Object.keys(slots);
-    const state={sync:transport.value,bpm:+tempo.value,tapes,names:keys.map(k=>choices[k]||slots[k][0]),mode:modeNow,
+    const types=keys.map(k=>slots[k].indexOf(choices[k]||slots[k][0]));
+    const state={types,freeze:freeze.getAttribute('aria-pressed')==='true',
+      serial:['012','021','102','120','201','210'].indexOf(order.map(k=>keys.indexOf(k)).join('')),
+      route:['parallel','serial','split'].indexOf(modeNow),sync:transport.value,bpm:+tempo.value,tapes,names:keys.map(k=>choices[k]||slots[k][0]),mode:modeNow,
       order:(modeNow==='serial'?order:keys).map(k=>keys.indexOf(k)),
       level:knobs.map(k=>k.value/100),links:knobs.map(k=>k.lfo),
       mods:mods.map(({wave,rate,depth})=>({wave,rate,depth})),
@@ -138,7 +144,7 @@ import {renderPattern} from './pattern.js';
   function stopAudio(){
     playing=false;generation++;play.textContent='▶ Play';play.disabled=false;
     const old=processor,context=ctx;
-    processor=ctx=null;refreshDeck();previous='';
+    processor=ctx=null;engineStatus.textContent="";freeze.disabled=true;freeze.setAttribute("aria-pressed","false");refreshDeck();previous='';
     if(old)old.port.postMessage({stop:true});
     if(context)setTimeout(()=>context.close().catch(()=>{}),90);
   }
@@ -148,11 +154,19 @@ import {renderPattern} from './pattern.js';
     const id=++generation;
     play.disabled=true;all.disabled=true;play.textContent='Loading…';
     try{
-      ctx=new AudioContext({latencyHint:'balanced'});
-      await Promise.all([ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=smooth5')]);
+      try{ctx=new AudioContext({sampleRate:48000,latencyHint:'balanced'})}
+      catch{ctx=new AudioContext({latencyHint:'balanced'})}
+      wasm??=fetch('agent.wasm?v=1').then(r=>r.arrayBuffer()).then(bytes=>WebAssembly.compile(bytes)).catch(()=>null);
+      const [module]=await Promise.all([wasm,ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=appfx1')]);
       if(id!==generation)return;
-      processor=new AudioWorkletNode(ctx,'agent-preview',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
-      processor.port.onmessage=e=>{if(id!==generation)return;e.data.phase.forEach((v,i)=>mods[i].phase=v);e.data.waiting.forEach((v,i)=>views[i].waiting(v));e.data.positions.forEach((v,i)=>views[i].cursor.style.left=v*100+"%")};
+      processor=new AudioWorkletNode(ctx,'agent-preview',{processorOptions:{module},numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
+      processor.port.onmessage=e=>{if(id!==generation)return;
+        if(e.data.engine){
+          engineStatus.textContent=e.data.engine;
+          freeze.disabled=!e.data.engine.startsWith('App');
+          return;
+        }
+        e.data.phase.forEach((v,i)=>mods[i].phase=v);e.data.waiting.forEach((v,i)=>views[i].waiting(v));e.data.positions.forEach((v,i)=>views[i].cursor.style.left=v*100+"%")};
       views.forEach((v,i)=>{if(v.take())sendTake(i)});processor.connect(ctx.destination);
       playing=true;syncAudio();play.textContent='■ Stop';
     }catch(err){

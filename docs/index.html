@@ -13,8 +13,8 @@
   <meta property="og:url" content="https://aveycole.github.io/Agent-Looper/">
   <meta property="og:image" content="https://aveycole.github.io/Agent-Looper/blueprint-loops.png">
   <link rel="icon" href="favicon.svg?v=blueprint196" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=smooth5">
-  <script type="module" src="app.js?v=smooth5" defer></script>
+  <link rel="stylesheet" href="style.css?v=appfx1">
+  <script type="module" src="app.js?v=appfx1" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -75,20 +75,20 @@
     <section class="effects section" id="effects" aria-labelledby="effects-title"><div class="wrap">
       <div class="effects-top"><div><p class="eyebrow">02 / THE EFFECTS</p><h2 id="effects-title">Grain. Delay.<br>Reverb.</h2><p class="effects-intro">Separate sends for A and B, shared effect parameters. Each looper gets its own filter and its own frozen grain capture.</p><div class="audition">
 <p>FADED SIGNAL · Dm7 / Cmaj7 · 88 BPM</p>
-<button id="listen">▶ Play</button><button id="dry" aria-pressed="false">Dry</button>
+<button id="listen">▶ Play</button><button id="freeze" disabled aria-pressed="false">Freeze</button><button id="dry" aria-pressed="false">Dry</button>
 <select id="part" aria-label="Loop arrangement"><option value="1">Chords + lead</option><option value="0">Chords only</option><option value="2">Lead only</option></select>
-<label>Volume <input type="range" id="volume" min="0" max="100" value="48"></label>
+<p id="engine-status" role="status"></p><label>Volume <input type="range" id="volume" min="0" max="100" value="48"></label>
 </div><div class="mod-panel">
 <p></p><div class="mod-grid"><button></button><button></button><button></button><button></button></div>
 <div class="mod-settings">
 <select aria-label="LFO waveform"><option>Sine</option><option>Triangle</option><option>Square</option><option>Saw</option></select>
 <label>Rate<input id="mod-rate" type="range" min="0.05" max="3" step="0.05"><output></output></label>
 <label>Depth<input id="mod-depth" type="range" min="0" max="100"><output></output></label>
-</div><p>Drag dials vertically. Double-click to reset. This demo uses simplified FX. The full app has more features and higher-quality audio.</p></div></div>
+</div><p>Drag dials vertically. Double-click to reset. Built-in FX use the app engine on supported browsers. Simulated plug-ins use browser FX. The full app offers more features and higher audio quality. <a href="https://github.com/AveyCole/Agent-Looper/tree/main/docs/dsp">FX source and licenses ↗</a></p></div></div>
 <div class="effect-list">
           <article><span class="fx-index mono">01</span><div><h3>Grain</h3><p>Granular / Clouds / Cloud Delay</p><span>Freeze, density, spray, stereo spread and dry/wet. Grain sizes from 2 ms to 1 second.</span></div><span class="dial dial-grain" aria-hidden="true"></span></article>
-          <article><span class="fx-index mono">02</span><div><h3>Delay</h3><p>Delay / Ping-Pong / POTS</p><span>Tempo-synced divisions, feedback, and the 12 kHz, 8-bit character of POTS.</span></div><span class="dial dial-delay" aria-hidden="true"></span></article>
-          <article><span class="fx-index mono">03</span><div><h3>Reverb</h3><p>Hall / Room</p><span>Decay and tone controls, with independent send levels for the two loopers.</span></div><span class="dial dial-reverb" aria-hidden="true"></span></article>
+          <article><span class="fx-index mono">02</span><div><h3>Delay</h3><p>Delay / Ping-Pong / POTS / Crystal / Tape Echo</p><span>Tempo-synced divisions, feedback, and the 12 kHz, 8-bit character of POTS.</span></div><span class="dial dial-delay" aria-hidden="true"></span></article>
+          <article><span class="fx-index mono">03</span><div><h3>Reverb</h3><p>Hall / Room / PS1 SPU / Bloom / Resonator</p><span>Decay and tone controls, with independent send levels for the two loopers.</span></div><span class="dial dial-reverb" aria-hidden="true"></span></article>
         </div>
       </div>
       <div class="routing-panel">

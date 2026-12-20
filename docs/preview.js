@@ -131,8 +131,24 @@ class Effect {
   }
 }
 class Preview extends AudioWorkletProcessor{
-  constructor(){
-    super();this.pattern=renderPattern(sr);this.tapes=[new Tape(this.pattern.chords),new Tape(this.pattern.lead)];this.t=0;this.effects=[0,1].map(c=>[0,1,2].map(()=>new Effect(c)));
+  constructor(options){
+    super();
+    this.dry=new Float32Array(4096*2);
+    const module=options.processorOptions?.module;
+    if(module&&sr===48000){
+      try{
+        const imports={};
+        for(const entry of WebAssembly.Module.imports(module)){
+          (imports[entry.module]??={})[entry.name]=()=>{throw Error(entry.name)};
+        }
+        const api=new WebAssembly.Instance(module,imports).exports;
+        api._initialize?.();
+        const ptr=api.init();
+        this.block=new Float32Array(api.memory.buffer,ptr,4096*5);
+        this.native=api;
+      }catch(e){console.warn(e)}
+    }
+this.pattern=renderPattern(sr);this.tapes=[new Tape(this.pattern.chords),new Tape(this.pattern.lead)];this.t=0;this.effects=[0,1].map(c=>[0,1,2].map(()=>new Effect(c)));
     this.level=[0,0,0];this.mix=0;this.lead=0;this.volume=0;
     this.phase=[0,0,0,0];this.limit=1;
     this.port.onmessage=e=>{
@@ -142,7 +158,13 @@ class Preview extends AudioWorkletProcessor{
         tape.scale=pcm?rate/sr:1;
         this.tapes[bank]=tape;return;
       }
-      if(e.data.stop){this.stopping=true;return}if(this.state&&(this.state.mode!==e.data.mode||this.state.order.join()!==e.data.order.join()))this.pending=e.data;else {this.pending=null;this.state=e.data}};
+      if(e.data.stop){this.stopping=true;return}const useNative=!!this.native&&e.data.types.every(n=>n>=0);
+      if(useNative!==this.reported){
+        this.reported=useNative;
+        this.port.postMessage({engine:useNative?'App FX · 48 kHz':'Browser FX · simulation'});
+      }
+      e.data.native=useNative;
+      if(this.state&&(this.state.native!==useNative||this.state.mode!==e.data.mode||this.state.order.join()!==e.data.order.join()))this.pending=e.data;else {this.pending=null;this.state=e.data}};
   }
   process(inputs,outputs){
     if(this.pending&&this.mix<.001){this.state=this.pending;this.pending=null}
@@ -169,11 +191,12 @@ class Preview extends AudioWorkletProcessor{
       B.shift=(B.scale||1)*2**(s.tapes[1].pitch/12)-B.step;
       B.pos=A.pos*B.len/A.len;
     }
-    for(let i=0;i<out[0].length;i++,this.t++){
+    const count=out[0].length,block=this.block;
+    for(let i=0;i<count;i++,this.t++){
       const t=this.t;
       this.lead+=(s.lead-this.lead)*.002;
-      this.volume+=((this.stopping?0:s.volume)-this.volume)*.002;
-      this.mix+=((this.pending?0:s.mix)-this.mix)*.002;
+
+
       if(A.wait&&t%bar===0){A.wait=false;A.pos=0}
       if(B.wait&&(B.wait==='bar'?t%bar===0:A.wrapped)){B.wait=false;B.pos=0}
       A.wrapped=false;
@@ -188,13 +211,29 @@ class Preview extends AudioWorkletProcessor{
         }
         this.level[j]+=(v-this.level[j])*.002;
       }
+      if(s.native){
+        const j=i*5;
+        this.dry[2*i]=block[j]=va*Math.sqrt(1-A.pan)+vb*Math.sqrt(1-B.pan);
+        this.dry[2*i+1]=block[j+1]=va*Math.sqrt(1+A.pan)+vb*Math.sqrt(1+B.pan);
+        for(let k=0;k<3;k++)block[j+2+k]=this.level[k];
+        continue;
+      }
       for(let ch=0;ch<2;ch++){
         const side=ch?1:-1;const x=va*Math.sqrt(1+side*A.pan)+vb*Math.sqrt(1+side*B.pan);const fx=this.effects[ch],l=this.level,n=s.names;
         const first=fx[a].process(x,t,n[a])*l[a];
         const mid=x+first;
         const second=fx[b].process(s.mode==='parallel'?x:mid,t,n[b])*l[b];
         const last=fx[c].process(s.mode==='parallel'?x:s.mode==='split'?mid:mid+second,t,n[c])*l[c];
-        out[ch][i]=x+this.mix*(first+second+last);
+        this.dry[i*2+ch]=x;out[ch][i]=first+second+last;
+      }
+    }
+    if(s.native)this.native.render(count,...s.types,s.route,s.serial,s.bpm,s.freeze?1:0);
+    for(let i=0;i<count;i++){
+      this.volume+=((this.stopping?0:s.volume)-this.volume)*.002;
+      this.mix+=((this.pending?0:s.mix)-this.mix)*.002;
+      for(let ch=0;ch<2;ch++){
+        const wet=s.native?block[i*5+ch]:out[ch][i];
+        out[ch][i]=this.dry[i*2+ch]+this.mix*wet;
       }
       // Linked peak control keeps quiet passages linear and preserves stereo balance.
       const peak=Math.max(Math.abs(out[0][i]),Math.abs(out[1][i]));
