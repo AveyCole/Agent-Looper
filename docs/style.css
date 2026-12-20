@@ -51,3 +51,28 @@
 .swap-dialog strong{font:11px monospace;color:#d5dfff;padding:10px}
 .swap-dialog button{background:#163795;color:white;text-align:left;padding:9px 12px;cursor:pointer;border:none;border-radius:5px;font:14px system-ui}
 .swap-dialog button:is(:hover,:focus-visible,[aria-pressed=true]){background:#daff54;color:#092775}
+
+.mod-panel{margin-top:22px;max-width:370px;display:grid;grid-template-columns:minmax(120px,148px) 1fr;gap:10px 18px;color:var(--mint);font:11px var(--mono)}
+.mod-panel p{grid-column:1/-1;margin:0;line-height:1.5;color:var(--muted)}
+.mod-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-self:start}
+.mod-grid button,.mod-panel select,.unlink{background:#192b21;border:1px solid #52674e;color:var(--mint);border-radius:7px;cursor:pointer;font:inherit}
+.mod-grid button{aspect-ratio:1;min-width:0;padding:9px;touch-action:none;cursor:grab;user-select:none}
+.mod-grid svg{width:100%;display:block;margin-bottom:7px}
+.mod-grid .chosen{border-color:var(--mint)}
+.mod-grid [aria-pressed=true],.patch-ghost{color:#102118;background:var(--mint)}
+.mod-settings{display:grid;gap:8px;align-content:center;min-width:0}
+.mod-settings select{width:100%;padding:7px}
+.mod-settings label{display:grid;grid-template-columns:1fr auto;align-items:center}
+.mod-settings input{width:100%;grid-column:1/-1;grid-row:2;accent-color:var(--mint);margin:6px 0 0;min-width:0}
+.mod-settings output{color:#f6f6e6}
+.effect-list article>div{padding-right:68px}
+.effect-list .dial{cursor:ns-resize;touch-action:none;user-select:none;right:6px}
+.effect-list .dial:before{border:none;background:conic-gradient(from 225deg,var(--mint) var(--angle),#405542 var(--angle) 270deg,transparent 270deg);mask:radial-gradient(closest-side,transparent 88%,black 91%);transform:none}
+.effect-list .dial:after{transform:rotate(calc(var(--angle) - 135deg))}
+.effect-list article>output,.unlink{position:absolute;top:82px;right:0;width:56px;text-align:center;color:var(--mint);font:11px var(--mono)}
+.unlink{top:103px;padding:5px 0;width:62px}
+.armed .dial,.target .dial,.dial:focus-visible{outline:2px dashed var(--mint);outline-offset:5px}
+.route-diagram .movable{cursor:grab;touch-action:none;user-select:none}
+.route-diagram .target rect{stroke:var(--mint);stroke-width:4}
+.patch-ghost{position:fixed;transform:translate(-50%,-50%);pointer-events:none;z-index:9999;padding:13px 20px;border-radius:6px;font:13px var(--mono);box-shadow:0 5px 20px #0005}
+.effect-list article{min-height:145px}
