@@ -203,7 +203,16 @@ final class StudioSurface:FlatView {
     func syncSettings(){guard let m=app?.model else{return};tempoPad.title=String(format:"%.0f BPM",m.bpm);masterDial?.value=Double(m.banks[0].volume)*100;fxPage?.syncDials()}
     func syncLayerDials(){for b in banks{for c in b.cards{c.syncDials()}}}
     func tick(){guard let app=app else{return};let m=app.model;performanceBar?.tick();fxPage?.syncDials();syncModDials(self);tempoPad.title=String(format:"%.0f BPM",m.bpm)
-        for k in 0..<2{let b=m.banks[k],v=banks[k];let rec=m.get(k,13)>0,waiting=m.get(k,14)>0,counting=m.get(k,15)>0&&m.countIn>0&&m.get(-1,8)>=m.get(k,28),armed=m.get(k,15)>0||m.get(k,27)>0;v.title.title="\(k==0 ? "A":"B") / \(b.destructive ? "DESTRUCT":"LOOPER")";v.clock.stringValue=waiting ? "WAIT INPUT":counting ? "COUNT \(max(1,Int(ceil((m.get(k,16)-m.get(-1,8))/(48000*60/m.bpm*4/Double(m.unit))))))":armed ? "ARMED":rec ? "REC":m.get(k,21)>0 ? "ARMED":String(format:"%.3f s",Double(b.frames)/48000);v.pads[0].title=waiting ? "ARMED":armed ? "CANCEL":rec ? "■ FINISH":"● REC";v.pads[0].lit=rec;v.pads[1].lit=rec&&m.get(k,29)>0;v.pads[2].title=m.get(k,21)>0 ? "CANCEL":b.playing ? "Ⅱ STOP":"▶ PLAY";v.pads[2].lit=b.playing;v.warp.lit=b.warp||m.get(k,25)>0;v.warp.title=m.get(k,25)>0 ? "ARMED":"WARP";v.monitor.lit=m.get(0,20)>0
+        for k in 0..<2{let b=m.banks[k],v=banks[k];let rec=m.get(k,13)>0,waiting=m.get(k,14)>0,counting=m.get(k,15)>0&&m.countIn>0&&m.get(-1,8)>=m.get(k,28),armed=m.get(k,15)>0||m.get(k,27)>0;v.title.title="\(k==0 ? "A":"B") / \(b.destructive ? "DESTRUCT":"LOOPER")";if waiting {v.clock.stringValue="WAIT INPUT"}
+        else if counting {
+            let beat:Double=11520000.0/m.bpm/Double(m.unit)
+            let remaining=Int(ceil((m.get(k,16)-m.get(-1,8))/beat))
+            v.clock.stringValue="COUNT "+String(max(1,remaining))
+        } else if armed {v.clock.stringValue="ARMED"}
+        else if rec {v.clock.stringValue="REC"}
+        else if m.get(k,21)>0 {v.clock.stringValue="ARMED"}
+        else {v.clock.stringValue=String(format:"%.3f s",Double(b.frames)/48000)}
+        v.pads[0].title=waiting ? "ARMED":armed ? "CANCEL":rec ? "■ FINISH":"● REC";v.pads[0].lit=rec;v.pads[1].lit=rec&&m.get(k,29)>0;v.pads[2].title=m.get(k,21)>0 ? "CANCEL":b.playing ? "Ⅱ STOP":"▶ PLAY";v.pads[2].lit=b.playing;v.warp.lit=b.warp||m.get(k,25)>0;v.warp.title=m.get(k,25)>0 ? "ARMED":"WARP";v.monitor.lit=m.get(0,20)>0
             let phase=b.frames>0 ? Double(b.position)/Double(b.frames):0;v.scope.phase=phase;v.scope.level=m.inputPeak;v.inlineWave.phase=phase
             let frame=m.get(k,22)
             for card in v.cards{let frames=max(1,m.layerGet(k,card.index,14)),offset=m.layerGet(k,card.index,12);let local=(frame-offset).truncatingRemainder(dividingBy:frames);card.wave.phase=b.warp ? phase:(local+frames).truncatingRemainder(dividingBy:frames)/frames}
