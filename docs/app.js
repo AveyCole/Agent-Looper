@@ -1,3 +1,4 @@
+import {renderPattern} from './pattern.js';
 (() => {
   'use strict';
   const motion = document.querySelector('#motion-toggle');
@@ -21,12 +22,12 @@
   reducedMotion.addEventListener('change', syncMotionPreference);
 
   const screens = {
-    loops: {file: 'blueprint-loops.png', width: 1156, height: 736, caption: 'Blueprint · Dual loopers', alt: 'Actual Agent Looper Windows interface showing two loopers of different lengths, waveform handles and recording controls'},
+    loops: {file: 'blueprint-loops.png', width: 1156, height: 736, caption: 'Drag handles to trim and knobs vertically to adjust. Dub adds an octave layer.', alt: 'Actual Agent Looper Windows interface showing two loopers of different lengths, waveform handles and recording controls'},
     effects: {file: 'blueprint-effects.png', width: 1156, height: 736, caption: 'Preview · Right-click or tap an effect tab to swap it', alt: 'Actual Agent Looper Windows effects page showing looper A sends, effect routing, Freeze and granular controls'},
     lfo: {file: 'blueprint-lfo.png', width: 1156, height: 736, caption: 'Blueprint · LFO modulation', alt: 'LFO 1 settings with a tempo-locked sine wave assigned to the filter'}
   };
   document.querySelectorAll('[data-screen]').forEach(button => button.addEventListener('click', () => {
-    const selected = screens[button.dataset.screen];
+    const selected = screens[button.dataset.screen];deck.hidden=button.dataset.screen!=="loops";screen.hidden=!deck.hidden;
     document.querySelectorAll('[data-screen]').forEach(item => {
       const active = item === button;
       item.classList.toggle('is-active', active);
@@ -124,7 +125,7 @@
   function syncAudio(){
     if(!processor||!playing)return;
     const keys=Object.keys(slots);
-    const state={names:keys.map(k=>choices[k]||slots[k][0]),mode:modeNow,
+    const state={tapes,names:keys.map(k=>choices[k]||slots[k][0]),mode:modeNow,
       order:(modeNow==='serial'?order:keys).map(k=>keys.indexOf(k)),
       level:knobs.map(k=>k.value/100),links:knobs.map(k=>k.lfo),
       mods:mods.map(({wave,rate,depth})=>({wave,rate,depth})),
@@ -133,29 +134,30 @@
     if(json!==previous){previous=json;processor.port.postMessage(state)}
   }
   dry.onclick=()=>{dry.setAttribute('aria-pressed',dry.getAttribute('aria-pressed')!=='true');syncAudio()};
-  part.onchange=volume.oninput=syncAudio;
+  part.onchange=()=>{tapes[0].on=part.value!=="2";tapes[1].on=!!+part.value;refreshDeck()};volume.oninput=syncAudio;
   function stopAudio(){
     playing=false;generation++;play.textContent='▶ Play';play.disabled=false;
     const old=processor,context=ctx;
-    processor=ctx=null;previous='';
+    processor=ctx=null;refreshDeck();previous='';
     if(old)old.port.postMessage({stop:true});
     if(context)setTimeout(()=>context.close().catch(()=>{}),90);
   }
   play.onclick=async()=>{
     if(playing){stopAudio();return}
+    if(!tapes.some(t=>t.on)){tapes[0].on=part.value!=="2";tapes[1].on=!!+part.value}
     const id=++generation;
-    play.disabled=true;play.textContent='Loading…';
+    play.disabled=true;all.disabled=true;play.textContent='Loading…';
     try{
       ctx=new AudioContext();
-      await Promise.all([ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=1')]);
+      await Promise.all([ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=2')]);
       if(id!==generation)return;
       processor=new AudioWorkletNode(ctx,'agent-preview',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
-      processor.port.onmessage=e=>e.data.forEach((v,i)=>mods[i].phase=v);
+      processor.port.onmessage=e=>{if(id!==generation)return;e.data.phase.forEach((v,i)=>mods[i].phase=v);e.data.positions.forEach((v,i)=>views[i].cursor.style.left=v*100+"%")};
       processor.connect(ctx.destination);
       playing=true;syncAudio();play.textContent='■ Stop';
     }catch(err){
       if(id===generation){stopAudio();play.textContent='Retry audio';console.error(err)}
-    }finally{if(id===generation)play.disabled=false}
+    }finally{if(id===generation){play.disabled=false;refreshDeck()}}
   };
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAudio()});
   window.addEventListener('pagehide',stopAudio);
@@ -357,5 +359,96 @@
     });
   }
   document.querySelectorAll('[data-route]').forEach(button => button.addEventListener('click', () => renderRoute(button.dataset.route)));
+  const deck=document.querySelector('#deck');
+  const defaults=()=>({on:true,start:0,end:1,stretch:1,pitch:0,filter:20000,level:1,pan:0,jump:0,dub:false});
+  const tapes=[defaults(),defaults()];
+  const controls=[['stretch',.5,2,.01],['pitch',-12,12,1],['filter',0,1,.001],['level',0,1.5,.01],['pan',-1,1,.01]];
+  const format=(key,v)=>({stretch:v.toFixed(2)+'×',pitch:v+' st',filter:v>=1000?(v/1000).toFixed(1)+'k':Math.round(v)+' Hz',level:Math.round(v*100)+'%',pan:v===0?'C':(v<0?'L':'R')+Math.round(Math.abs(v)*100)})[key];
+  const pair=deck.querySelector('.pair'),all=deck.querySelector('#both');
+  const views=tapes.map((s,i)=>{
+    const el=document.createElement('section'),name=i?'B · Lead':'A · Chords',history=[];
+    pair.append(el);
+    el.innerHTML='<header><strong>'+name+'</strong><output></output><button title="Restart loop">|◀</button></header><div class="tape"><canvas width="960" height="300"></canvas><i></i><b></b></div><div class="transport"><button>Play</button><button>+ Dub</button><button>Undo</button><button>Reset</button></div><div class="pots"></div>';
+    const [restart,toggle,dub,undo,reset]=el.querySelectorAll('button');
+    const wave=el.querySelector('.tape'),canvas=el.querySelector('canvas'),g=canvas.getContext('2d');
+    const data=renderPattern(12000),samples=i?data.lead:data.chords;
+    function draw(){
+      g.clearRect(0,0,960,300);g.fillStyle=i?'#ffb49f':'#e2ff82';
+      for(let x=0;x<960;x++){
+        let h=0;
+        for(let j=Math.floor(x*samples.length/960);j<(x+1)*samples.length/960;j++){
+          const relative=j/samples.length-s.start,len=s.end-s.start;
+          const echo=s.start+((relative*2-len/8)%len+len)%len;
+          h=Math.max(h,Math.abs(samples[j]+(s.dub?.48*samples[Math.floor(echo*samples.length)]:0)));
+        }
+        h=Math.min(146,h*(i?620:290));g.fillRect(x,150-h,1,2*h);
+      }
+    }
+    const save=()=>{history.push({...s});if(history.length>32)history.shift();undo.disabled=false};
+    const ranges=[];
+    function range(key,min,max,step,parent){
+      const r=document.createElement('input');
+      r.type='range';r.min=min;r.max=max;r.step=step;r.setAttribute('aria-label',name+' '+key);
+      parent.append(r);ranges.push([key,r]);
+      r.onpointerdown=save;
+      r.onkeydown=e=>{if(e.key.startsWith('Arrow')||['Home','End'].includes(e.key))save()};
+      r.oninput=()=>{
+        let v=+r.value;
+        if(key==='start')v=Math.min(v,s.end-.05);
+        if(key==='end')v=Math.max(v,s.start+.05);
+        s[key]=key==='filter'?40*500**v:v;
+        update();
+      };
+      r.ondblclick=()=>{save();s[key]=defaults()[key];update()};
+      return r;
+    }
+    for(const key of ['start','end'])range(key,0,1,.001,wave).className=key;
+    for(const [key,min,max,step] of controls){
+      const label=document.createElement('label');
+      label.innerHTML=key+'<span></span><output></output>';
+      el.querySelector('.pots').append(label);
+      const r=range(key,min,max,step,label);
+      r.onpointerdown=e=>{save();r.setPointerCapture(e.pointerId);const y=e.clientY,start=+r.value;
+        r.onpointermove=m=>{if(r.hasPointerCapture(m.pointerId)){r.value=start+(y-m.clientY)*(max-min)/120;r.oninput()}};
+        e.preventDefault();r.focus({preventScroll:true});
+      };
+    }
+    let prev='';
+    function update(){
+      const stamp=[s.dub,s.start,s.end].join();
+      if(prev!==stamp){draw();prev=stamp}
+      wave.style.setProperty('--in',s.start*100+'%');wave.style.setProperty('--out',s.end*100+'%');
+      el.querySelector('output').textContent=((s.end-s.start)*240/88*s.stretch).toFixed(3)+' s';
+      for(const [key,r] of ranges){
+        r.value=key==='filter'?Math.log(s.filter/40)/Math.log(500):s[key];
+        if(r.parentNode===wave)continue;
+        const label=r.parentNode;
+        label.style.setProperty('--rot',270*(r.value-r.min)/(r.max-r.min)+'deg');
+        r.setAttribute('aria-valuetext',label.querySelector('output').textContent=format(key,s[key]));
+      }
+      toggle.textContent=playing&&s.on?'Ⅱ Pause':'▶ Play';
+      toggle.classList.toggle('lit',playing&&s.on);
+      dub.textContent=s.dub?'− Dub':'+ Dub';dub.setAttribute('aria-pressed',s.dub);
+      undo.disabled=!history.length;
+      if(!playing)wave.querySelector('i').style.left=s.start*100+'%';
+    }
+    restart.onclick=()=>{s.jump++;wave.querySelector('i').style.left=s.start*100+'%'};
+    toggle.onclick=()=>{
+      if(!playing){tapes.forEach(t=>t.on=t===s);play.click()}
+      else{s.on=!s.on;if(!tapes.some(t=>t.on))stopAudio()}
+      part.value=tapes[0].on?(tapes[1].on?1:0):2;refreshDeck();
+    };
+    dub.onclick=()=>{save();s.dub=!s.dub;update()};
+    undo.onclick=()=>{const old=history.pop();if(old){const {on,jump}=s;Object.assign(s,old,{on,jump});update()}};
+    reset.onclick=()=>{save();Object.assign(s,defaults(),{on:s.on,jump:s.jump+1});update()};
+    return {update,cursor:wave.querySelector('i')};
+  });
+  function refreshDeck(){
+    all.textContent=playing?'■ Stop':'▶ Play both';
+    all.disabled=play.disabled;views.forEach(v=>v.update());syncAudio();
+  }
+  all.onclick=()=>{if(!playing){tapes.forEach(s=>s.on=true);part.value=1}play.click()};
+  deck.querySelector('#rack-link').onclick=()=>document.querySelector('#effects').scrollIntoView();
+  refreshDeck();
   renderRoute('serial');
 })();

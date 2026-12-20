@@ -1,19 +1,45 @@
+import {renderPattern} from './pattern.js';
 // Browser audition engine. Faded Signal factory pattern, D Dorian, 88 BPM.
 const rates=[.5,.75,1.5,2],intervals=[.5,2,1.5,1];
 const sr=sampleRate, tau=2*Math.PI;
-function renderPattern() {
-  const step=sr*60/88/4,n=Math.round(step*16);
-  const chords=new Float32Array(n),lead=new Float32Array(n);
-  function note(buffer,s,key,level,decay,bright){
-    const start=Math.round((s+(s%2)*.2)*step),w=tau*440*2**((key-69)/12);
-    for(let j=0;j<sr*decay*7;j++){
-      const t=j/sr,p=w*t+.018*Math.sin(30*t),a=level*Math.min(1,t/.009)*Math.exp(-t/decay);
-      buffer[(start+j)%n]+=a*(Math.sin(p+bright*Math.exp(-9*t)*Math.sin(2*p))+.22*Math.sin(2.004*p)+.09*Math.sin(3*p));
-    }
+class Tape {
+  constructor(data){
+    this.data=data;this.pos=0;this.gain=0;this.low=0;this.pan=0;this.phase=0;this.delta=0;this.last=0;this.fade=0;
   }
-  [[38,50,53,57,60],[36,48,52,55,59]].forEach((notes,i)=>notes.forEach((key,j)=>note(chords,i*8,key,j ? .095:.13,.53,.6)));
-  [0,4,7,10,14].forEach((s,i)=>note(lead,s,[62,65,69,67,64][i],.17,.16,1.7));
-  return {chords,lead};
+  read(pos){
+    const a=this.data,n=a.length,x=((pos%this.len)+this.len)%this.len;
+    const idx=this.start+x|0;
+    return a[idx]+(a[(idx+1)%n]-a[idx])*(x%1);
+  }
+  setup(s){
+    const n=this.data.length;
+    this.start=Math.round(n*s.start);this.len=Math.round(n*s.end)-this.start;
+    if(this.jump!==s.jump||this.pos>=this.len||this.origin!==this.start){
+      this.pos=0;this.jump=s.jump;this.origin=this.start;this.fade=1;this.old=this.last;
+    }
+    this.step=1/s.stretch;this.shift=2**(s.pitch/12)-this.step;
+    this.alpha=1-Math.exp(-tau*s.filter/sr);
+    this.target=s.on?s.level:0;this.balance=s.pan;this.dub=s.dub;
+  }
+  next(){
+    this.gain+=(this.target-this.gain)*.003;
+    this.pan+=(this.balance-this.pan)*.003;
+    if(!this.target&&this.gain<.00001)return 0;
+    this.delta+=(this.shift-this.delta)*.002;
+    const p=this.pos,span=sr*.065;
+    let y=this.read(p);
+    if(Math.abs(this.delta)>.00001){
+      const a=this.phase,b=(a+.5)%1,w=.5-.5*Math.cos(tau*a);
+      y=w*this.read(p+(a-.5)*span*this.delta)+(1-w)*this.read(p+(b-.5)*span*this.delta);
+    }
+    this.phase=(this.phase+1/span)%1;
+    if(this.dub)y+=.48*this.read(p*2-this.len/8);
+    if(this.fade>0){y+=(this.old-y)*this.fade;this.fade-=1/(sr*.008)}
+    this.last=y;this.pos+=this.step;
+    if(this.pos>=this.len){this.pos-=this.len;this.old=y;this.fade=1}
+    this.low+=this.alpha*(y-this.low);
+    return this.low*this.gain;
+  }
 }
 class Effect {
   constructor(ch){
@@ -79,7 +105,7 @@ class Effect {
 }
 class Preview extends AudioWorkletProcessor{
   constructor(){
-    super();this.pattern=renderPattern();this.t=0;this.effects=[0,1].map(c=>[0,1,2].map(()=>new Effect(c)));
+    super();this.pattern=renderPattern(sr);this.tapes=[new Tape(this.pattern.chords),new Tape(this.pattern.lead)];this.t=0;this.effects=[0,1].map(c=>[0,1,2].map(()=>new Effect(c)));
     this.level=[0,0,0];this.mix=0;this.lead=0;this.volume=0;
     this.phase=[0,0,0,0];
     this.port.onmessage=e=>{if(e.data.stop){this.stopping=true;return}if(this.state&&(this.state.mode!==e.data.mode||this.state.names.join()!==e.data.names.join()||this.state.order.join()!==e.data.order.join()))this.pending=e.data;else {this.pending=null;this.state=e.data}};
@@ -91,13 +117,13 @@ class Preview extends AudioWorkletProcessor{
     this.state=this.pending;this.pending=null}
     const s=this.state,out=outputs[0];
     if(!s)return true;
-    const {chords,lead}=this.pattern,[a,b,c]=s.order;
+    const [a,b,c]=s.order;this.tapes.forEach((t,i)=>t.setup(s.tapes[i]));
     for(let i=0;i<out[0].length;i++,this.t++){
-      const t=this.t,k=t%chords.length;
+      const t=this.t;
       this.lead+=(s.lead-this.lead)*.002;
       this.volume+=((this.stopping?0:s.volume)-this.volume)*.002;
       this.mix+=((this.pending?0:s.mix)-this.mix)*.002;
-      const x=chords[k]+this.lead*lead[k];
+      const A=this.tapes[0],B=this.tapes[1],va=A.next(),vb=B.next();
       for(let j=0;j<4;j++)this.phase[j]=(this.phase[j]+s.mods[j].rate/sr)%1;
       for(let j=0;j<3;j++){
         let v=s.level[j],id=s.links[j];
@@ -109,7 +135,7 @@ class Preview extends AudioWorkletProcessor{
         this.level[j]+=(v-this.level[j])*.002;
       }
       for(let ch=0;ch<2;ch++){
-        const fx=this.effects[ch],l=this.level,n=s.names;
+        const side=ch?1:-1;const x=va*Math.sqrt(1+side*A.pan)+vb*Math.sqrt(1+side*B.pan);const fx=this.effects[ch],l=this.level,n=s.names;
         const first=fx[a].run(x,t,n[a])*l[a];
         const mid=x+first;
         const second=fx[b].run(s.mode==='parallel'?x:mid,t,n[b])*l[b];
@@ -117,7 +143,7 @@ class Preview extends AudioWorkletProcessor{
         out[ch][i]=this.volume*Math.tanh(1.35*(x+this.mix*(first+second+last)));
       }
     }
-    if(this.t%2048===0)this.port.postMessage(this.phase);
+    if(this.t%2048===0)this.port.postMessage({phase:this.phase,positions:this.tapes.map(t=>(t.start+t.pos)/t.data.length)});
     return !this.stopping||this.volume>.00001;
   }
 }
