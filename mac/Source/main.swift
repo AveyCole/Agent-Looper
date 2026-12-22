@@ -53,6 +53,18 @@ final class AudioModel {
     func startAudio()throws{guard let output=output else{throw AppError("Select an available output in AUDIO")};try io.start(inputs,output)}
     func stopAudio(){io.stop()}
     func command(_ k:Int,_ command:Int)throws{guard al_command(handle,Int32(k),Int32(command)) != 0 else{throw AppError(nativeError())};sync()}
+    @inline(never) @_optimize(none)
+    func playButton(_ bank:Int,linked:Bool)throws {
+        if single || !linked {try command(bank,2);return}
+        finish()
+        var value:Double=1
+        if get(0,2)>0 && get(1,2)>0 {value=0}
+        for j in 0..<2 {
+            if get(j,21)>0 {try command(j,2)}
+            set(j,2,value)
+        }
+        sync()
+    }
     func record(_ k:Int,overdub:Bool)throws{try command(k,overdub ? 1:0)}
     func finish(){for k in 0..<2 where get(k,13)>0{try? command(k,6)};al_poll(handle);sync()}
     func undo(_ k:Int,redo:Bool=false){try? command(k,redo ? 4:3)}
@@ -95,12 +107,7 @@ final class App:NSObject,NSApplicationDelegate,NSWindowDelegate {
     func enableAudio(){if !model.inputs.contains(where:{!$0.isDesktop}){do{try model.startAudio();status.stringValue="Core Audio · internal audio only";studio.makeAudio()}catch{report(error)};return};status.stringValue="Requesting microphone access…";AVCaptureDevice.requestAccess(for:.audio){[weak self] granted in DispatchQueue.main.async{guard let self=self else{return};guard granted else{self.status.stringValue="Allow microphone access in System Settings → Privacy & Security → Microphone.";return};do{try self.model.startAudio();self.status.stringValue="Core Audio · 48 kHz stereo";self.studio.makeAudio()}catch{self.report(error)}}}}
     func reconfigureAudio(){if model.running{if model.recording != nil{model.finish()};do{try model.startAudio();status.stringValue="Audio channels updated"}catch{report(error)}};studio.makeAudio();studio.needsLayout=true}
     func capture(_ k:Int,_ overdub:Bool){if plugins?.busy==true{status.stringValue="Loading effects…";return};guard !model.single||k==0 else{return};studio.select(k);guard model.running else{enableAudio();return};do{try model.record(k,overdub:overdub);refresh()}catch{report(error)}}
-    func toggle(_ k:Int){if plugins?.busy==true{status.stringValue="Loading effects…";return};guard !model.single||k==0 else{return};studio.select(k);guard model.running else{enableAudio();return};do{if !model.single && studio.linkPad.lit {
-        model.finish()
-        let value:Double = model.get(0,2)>0 && model.get(1,2)>0 ? 0:1
-        for j in 0..<2 {if model.get(j,21)>0 {try model.command(j,2)};model.set(j,2,value)}
-        model.sync()
-    }else{try model.command(k,2)};refresh()}catch{report(error)}}
+    func toggle(_ k:Int){if plugins?.busy==true{status.stringValue="Loading effects…";return};guard !model.single||k==0 else{return};studio.select(k);guard model.running else{enableAudio();return};do{try model.playButton(k,linked:studio.linkPad.lit);refresh()}catch{report(error)}}
     func refresh(){model.sync();studio?.single=model.single;studio?.rebuildCards();studio?.syncSettings()}
     func edit(_ k:Int,_ i:Int,history:Bool=true,_ block:(inout Layer)->Void){model.lock.lock();defer{model.lock.unlock()};guard model.banks[k].layers.indices.contains(i)else{return};if history{model.checkpoint(k)};let old=model.banks[k].layers[i];block(&model.banks[k].layers[i]);model.updateLayer(k,i,old,model.banks[k].layers[i])}
     func updateMeters(){plugins?.tick();let before=model.revision;model.sync();if model.revision != before{studio.rebuildCards()};studio.tick();if let error=model.pendingError{status.stringValue=error;model.pendingError=nil};let error=model.nativeError();if !error.isEmpty{status.stringValue=error}}
