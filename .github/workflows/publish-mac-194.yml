@@ -11,7 +11,7 @@ permissions:
 concurrency: publish-mac-194
 jobs:
   release:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.id == 50969682610 || github.event.workflow_run.id == 50968884723))
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.id == 50970899304))
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -22,10 +22,10 @@ jobs:
           set -eu
           tag=v1.9.4-macos-arm64
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
-          for run in 50969682610 50968884723; do
+          for run in 50970899304; do
             rev=$(gh run view "$run" --json conclusion,headSha --jq 'select(.conclusion=="success") | .headSha')
             case "$rev" in
-              28be929c1e2caa1adf7e6ce4337bc03039e2d9e6|41904eaea03d8ca01b78f7b0beecf92c060ddcae) break ;;
+              4fb7cb33081557ed1ee007e46116ddf11cf36d77) break ;;
               *) rev="" ;;
             esac
           done
