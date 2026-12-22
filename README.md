@@ -4,13 +4,15 @@
 
 [Support on Ko-fi](https://ko-fi.com/aveycole) | [Buy Me a Coffee](https://buymeacoffee.com/aveycole)
 
-Windows 1.9.3 · Mac 1.9.3
+Windows 1.9.4 · Mac 1.9.3
+
+In Dual mode, tap the lock to link Play and Stop. Drag either folder to Explorer to export a WAV, or tap it on Android to choose a save location. In the web demo, click a folder to download.
 
 **It is happening again...**
 
 Native Windows and Apple Silicon Mac audio loop pedal.
 
-[Download Windows 1.9.3](https://github.com/AveyCole/Agent-Looper/raw/refs/heads/main/Agent-Looper-Windows.zip) · [Download Mac 1.9.3 (Apple Silicon)](https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.3-macos-arm64/Agent-Looper-M1-Mac.zip) · [Android 1.9.3 APK](https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.3/Agent-Looper-1.9.3-Android.apk) · [Portable Windows ZIP](Agent-Looper-Windows.zip) · [Release notes](RELEASE-NOTES.md) · [Download page](https://aveycole.github.io/Agent-Looper/)
+[Download Windows 1.9.4](https://github.com/AveyCole/Agent-Looper/raw/refs/heads/main/Agent-Looper-Windows.zip) · [Download Mac 1.9.3 (Apple Silicon)](https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.3-macos-arm64/Agent-Looper-M1-Mac.zip) · [Android 1.9.4 APK](https://github.com/AveyCole/Agent-Looper/releases/download/v1.9.4/Agent-Looper-1.9.4-Android.apk) · [Portable Windows ZIP](Agent-Looper-Windows.zip) · [Release notes](RELEASE-NOTES.md) · [Download page](https://aveycole.github.io/Agent-Looper/)
 
 ![Windows interface](docs/screenshot.png)
 
@@ -92,7 +94,7 @@ FX are baked into captured audio; destination FX still apply during playback. Us
 
 ## Android
 
-Android 1.9.3 is available in Releases. Choose Blueprint or Studio in **Menu → Settings → Theme**. The android/ folder contains older source.
+Android 1.9.4 is available in Releases. Choose Blueprint or Studio in **Menu → Settings → Theme**. The android/ folder contains older source.
 
 ## License
 
