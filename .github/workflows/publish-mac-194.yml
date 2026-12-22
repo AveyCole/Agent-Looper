@@ -1,0 +1,37 @@
+name: Publish validated Mac 1.9.4
+on:
+  workflow_run:
+    workflows: ["Mac standalone"]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency: publish-mac-194
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.id == 50969682610 || github.event.workflow_run.id == 50968884723))
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish only the verified 1.9.4 artifact
+        run: |
+          set -eu
+          tag=v1.9.4-macos-arm64
+          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          for run in 50969682610 50968884723; do
+            rev=$(gh run view "$run" --json conclusion,headSha --jq 'select(.conclusion=="success") | .headSha')
+            case "$rev" in
+              28be929c1e2caa1adf7e6ce4337bc03039e2d9e6|41904eaea03d8ca01b78f7b0beecf92c060ddcae) break ;;
+              *) rev="" ;;
+            esac
+          done
+          test -n "$rev"
+          gh run download "$run" --name Mac
+          file=Agent-Looper-M1-Mac.zip
+          unzip -tq "$file"
+          sha256sum "$file" > "$file.sha256"
+          gh release create "$tag" "$file" "$file.sha256" --target "$rev" --latest=false --title "Agent Looper 1.9.4 for Apple Silicon Mac" --notes "Link both transports with the lock in Dual mode. Drag either folder to Finder to export WAV, or click to save. Locally signed, not notarized."
