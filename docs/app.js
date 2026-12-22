@@ -250,8 +250,7 @@ import {renderPattern} from './pattern.js';
   let wasm;
   freeze.onclick=()=>{banks[bank].freeze=!banks[bank].freeze;freeze.setAttribute('aria-pressed',freeze.getAttribute('aria-pressed')!=='true');syncAudio()};
   let ctx,processor,playing=false,generation=0,previous='';
-  function syncAudio(){
-    if(!processor||!playing)return;
+  function snapshot(){
     const keys=Object.keys(slots);
     const types=keys.map(k=>slots[k].indexOf(choices[k]||slots[k][0]));
     const state={types,params,banks,freeze:freeze.getAttribute('aria-pressed')==='true',
@@ -261,6 +260,11 @@ import {renderPattern} from './pattern.js';
       level:knobs.map(k=>k.value/100),links:knobs.map(k=>k.lfo),
       mods:mods.map(({wave,rate,depth})=>({wave,rate,depth})),
       lead:+part.value,volume:+volume.value/100,mix:dry.getAttribute('aria-pressed')==='true'?0:1};
+    return state;
+  }
+  function syncAudio(){
+    if(!processor||!playing)return;
+    const state=snapshot();
     const json=JSON.stringify(state);
     if(json!==previous){previous=json;processor.port.postMessage(state)}
   }
@@ -282,7 +286,7 @@ import {renderPattern} from './pattern.js';
       try{ctx=new AudioContext({sampleRate:48000,latencyHint:'balanced'})}
       catch{ctx=new AudioContext({latencyHint:'balanced'})}
       wasm??=fetch('agent.wasm?v=2').then(r=>r.arrayBuffer()).then(bytes=>WebAssembly.compile(bytes)).catch(()=>null);
-      const [module]=await Promise.all([wasm,ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=rack2')]);
+      const [module]=await Promise.all([wasm,ctx.resume(),ctx.audioWorklet.addModule('preview.js?v=dual2')]);
       if(id!==generation)return;
       processor=new AudioWorkletNode(ctx,'agent-preview',{processorOptions:{module},numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
       processor.port.onmessage=e=>{if(id!==generation)return;
@@ -564,11 +568,79 @@ import {renderPattern} from './pattern.js';
   const controls=[['stretch',.5,2,.01],['pitch',-12,12,1],['filter',0,1,.001],['level',0,1.5,.01],['pan',-1,1,.01]];
   const format=(key,v)=>({stretch:v.toFixed(2)+'×',pitch:v+' st',filter:v>=1000?(v/1000).toFixed(1)+'k':Math.round(v)+' Hz',level:Math.round(v*100)+'%',pan:v===0?'C':(v<0?'L':'R')+Math.round(Math.abs(v)*100)})[key];
   const pair=deck.querySelector('.pair'),all=deck.querySelector('#both');
+  const link=document.createElement('button');
+  link.className='link-play';link.title='Link A and B play / pause';
+  link.setAttribute('aria-label',link.title);
+  link.setAttribute('aria-pressed','false');
+  link.innerHTML='<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="9" width="12" height="9" rx="2"/><path d="M6 10V6a4 4 0 1 1 8 0v4"/></svg>';
+  pair.append(link);
+  let linked=false;
+  link.onclick=()=>{linked=!linked;link.setAttribute('aria-pressed',linked);refreshDeck()};
+  function both(){
+    if(!playing){tapes.forEach(t=>t.on=true);part.value=1;play.click();return}
+    if(tapes.every(t=>t.on)){stopAudio();return}
+    tapes.forEach(t=>t.on=true);part.value=1;refreshDeck();
+  }
+  async function renderWav(i){
+    const state=structuredClone(snapshot()),rate=48000;
+    const warp=i&&state.sync==='lock'&&state.tapes.every(t=>t.on);
+    const frames=Math.max(128,Math.round(rate*views[warp?0:i].duration()));
+    state.tapes.forEach((t,j)=>t.on=i===j);
+    if(warp)state.tapes[i].stretch*=views[0].duration()/views[i].duration();
+    state.sync='free';state.lead=i?2:0;
+    const offline=new OfflineAudioContext(2,frames,rate);
+    wasm??=fetch('agent.wasm?v=2').then(r=>r.arrayBuffer()).then(bytes=>WebAssembly.compile(bytes)).catch(()=>null);
+    const take=views[i].take();
+    await offline.audioWorklet.addModule('preview.js?v=dual2');
+    const node=new AudioWorkletNode(offline,'agent-preview',{processorOptions:{module:await wasm,initial:state,take:take?{bank:i,pcm:take.pcm,rate:take.rate}:null},numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
+    node.connect(offline.destination);
+    const audio=await offline.startRendering();
+    const buf=new ArrayBuffer(44+frames*4),d=new DataView(buf);
+    const tag=(at,s)=>[...s].forEach((c,j)=>d.setUint8(at+j,c.charCodeAt(0)));
+    tag(0,'RIFF');tag(8,'WAVEfmt ');tag(36,'data');
+    for(const [at,v] of [[4,buf.byteLength-8],[16,16],[24,rate],[28,rate*4],[40,frames*4]])d.setUint32(at,v,true);
+    for(const [at,v] of [[20,1],[22,2],[32,4],[34,16]])d.setUint16(at,v,true);
+    for(let c=0;c<2;c++){
+      const chan=audio.getChannelData(c);
+      for(let j=0;j<frames;j++)d.setInt16(44+j*4+c*2,Math.round(Math.max(-1,Math.min(1,chan[j]))*32767),true);
+    }
+    const url=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+    setTimeout(()=>URL.revokeObjectURL(url),120000);
+    return {url,name:'Agent-Looper-'+(i?'B':'A')+'-'+new Date().toISOString().replace(/\D/g,'')+'.wav'};
+  }
+  function folderFor(i){
+    const btn=document.createElement('button');
+    btn.draggable=true;btn.className='wav-out';
+    btn.title='Hold until lit and drag WAV to desktop, or click to download '+(i?'B':'A');
+    btn.setAttribute('aria-label',btn.title);
+    btn.innerHTML='<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 4h6l3 3h9v10H1z"/></svg>';
+    let pending,file;
+    function prepare(){
+      file=null;btn.classList.remove('lit');
+      const job=pending=renderWav(i).then(result=>{
+        if(job===pending){file=result;btn.classList.add('lit');setTimeout(()=>{if(job===pending)btn.classList.remove('lit')},4000)}
+        return result;
+      }).catch(()=>{alert('Could not render WAV in this browser.');return null});
+    }
+    btn.onpointerdown=e=>{if(!e.button)prepare()};
+    btn.onclick=async e=>{
+      if(!pending||!e.detail)prepare();
+      const result=await pending;if(!result)return;
+      const a=document.createElement('a');a.href=result.url;a.download=result.name;a.click();
+    };
+    btn.ondragstart=e=>{
+      if(!file){e.preventDefault();btn.onclick({detail:1});return}
+      e.dataTransfer.effectAllowed='copy';
+      e.dataTransfer.setData('DownloadURL','audio/wav:'+file.name+':'+file.url);
+    };
+    return btn;
+  }
   const views=tapes.map((s,i)=>{
     const el=document.createElement('section'),name=i?'B · Lead':'A · Chords',history=[];
     pair.append(el);
     el.innerHTML='<header><strong>'+name+'</strong><output></output><button title="Restart loop">|◀</button></header><div class="tape"><canvas width="960" height="300"></canvas><i></i><b></b></div><div class="transport"><button>Play</button><button>+ Dub</button><button>Undo</button><button>Reset</button></div><div class="pots"></div>';
     const [restart,toggle,dub,undo,reset]=el.querySelectorAll('button');
+    el.querySelector('header').insertBefore(folderFor(i),restart);
     const wave=el.querySelector('.tape'),canvas=el.querySelector('canvas'),g=canvas.getContext('2d');
     const data=renderPattern(12000),original=i?data.lead:data.chords;
     let samples=original,take=null;
@@ -681,6 +753,7 @@ import {renderPattern} from './pattern.js';
     }
     restart.onclick=()=>{s.jump++;wave.querySelector('i').style.left=s.start*100+'%'};
     toggle.onclick=()=>{
+      if(linked){both();return}
       if(!playing){tapes.forEach(t=>t.on=t===s);play.click()}
       else{s.on=!s.on;if(!tapes.some(t=>t.on))stopAudio()}
       part.value=tapes[0].on?(tapes[1].on?1:0):2;refreshDeck();
@@ -700,18 +773,21 @@ import {renderPattern} from './pattern.js';
       Object.assign(s,defaults());replace({pcm,rate,peak});update();
     }
     function seconds(){return Math.abs(s.end-s.start)*(take?samples.length/take.rate:240/88)*s.stretch}
-    function waiting(v){toggle.textContent=v?'Cancel':playing&&s.on?'Ⅱ Pause':'▶ Play';toggle.classList.toggle('queued',v)}
+    function waiting(v){toggle.textContent=linked?(playing&&tapes.every(t=>t.on)?'Ⅱ Both':'▶ Both'):v?'Cancel':playing&&s.on?'Ⅱ Pause':'▶ Play';toggle.classList.toggle('queued',v)}
     return {duration:seconds,waiting,load,take:()=>take,update,cursor:wave.querySelector('i')};
   });
+  const row=pair.querySelector('.transport');
+  pair.insertBefore(link,pair.querySelectorAll('section')[1]);
+  new ResizeObserver(()=>pair.style.setProperty('--link-y',(row.getBoundingClientRect().top-pair.getBoundingClientRect().top+row.offsetHeight/2)+'px')).observe(pair);
   function refreshDeck(){
-    all.textContent=playing?'■ Stop':'▶ Play both';
+    all.textContent=playing&&tapes.every(t=>t.on)?'■ Stop':'▶ Play both';
     motion.textContent=all.textContent;motion.disabled=play.disabled;
     motion.setAttribute('aria-pressed',playing);
     all.disabled=play.disabled;renderRack();views.forEach(v=>v.update());syncAudio();
   }
   document.querySelector('.instrument-foot a').onclick=()=>document.querySelector('[data-screen=loops]').click();
   motion.onclick=()=>all.click();
-  all.onclick=()=>{if(!playing){tapes.forEach(s=>s.on=true);part.value=1}play.click()};
+  all.onclick=both;
   deck.querySelector('#rack-link').onclick=()=>document.querySelector('[data-screen=effects]').click();
   rackReady=true;refreshDeck();
   renderRoute('serial');

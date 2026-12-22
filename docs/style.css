@@ -172,3 +172,19 @@
 .instrument .visual-label{cursor:pointer}
 #live-rack .mod-grid button{touch-action:none}
 #live-rack .automation{max-width:380px;margin:18px auto 0}#live-rack button:disabled{opacity:.55;cursor:default}
+
+#deck .pair{position:relative;gap:54px}
+#deck .pair header{min-height:40px}
+#deck .pair .wav-out,#deck .pair .link-play{padding:0;width:34px;height:34px;display:grid;place-items:center}
+#deck .wav-out{cursor:grab}
+#deck .pair svg{pointer-events:none}
+#deck .link-play[aria-pressed=false] path{transform:translateX(-8px)}
+#deck .link-play{position:absolute;left:50%;transform:translate(-50%,-50%);top:var(--link-y);z-index:2}
+#deck .link-play:before,#deck .link-play:after{content:"";position:absolute;width:11px;height:2px;background:#819ee3;right:100%}
+#deck .link-play:after{right:auto;left:100%}
+#deck .link-play[aria-pressed=true]:before,#deck .link-play[aria-pressed=true]:after{background:var(--lime)}
+#deck section:first-of-type .transport button:first-child{order:1}
+@container(max-width:670px){
+ #deck .pair .link-play{position:relative;top:auto;transform:translateX(-50%);margin:12px auto 0 0}
+ #deck section:first-of-type .transport button:first-child{order:0}
+}

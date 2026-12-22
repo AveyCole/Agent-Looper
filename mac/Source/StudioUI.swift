@@ -163,10 +163,38 @@ func wireWave(_ wave:Wave,_ app:App,_ bank:Int,_ index:Int){
     wave.change={[weak app]start,length,commit in guard let app=app,app.model.banks[bank].layers.indices.contains(index)else{return};app.model.banks[bank].layers[index].start=start;app.model.banks[bank].layers[index].length=length;if commit{app.model.updateLayer(bank,index,baseline,app.model.banks[bank].layers[index])}}
 }
 extension Array {subscript(safe index:Int)->Element?{indices.contains(index) ? self[index]:nil}}
+final class LoopFolder:Pad,NSFilePromiseProviderDelegate,NSDraggingSource {
+    weak var owner:App?
+    var index=0
+    override func mouseDown(with event:NSEvent){
+        while let next=window?.nextEvent(matching:[.leftMouseDragged,.leftMouseUp]){
+            if next.type == .leftMouseUp {owner?.export(index);return}
+            let a=event.locationInWindow,b=next.locationInWindow
+            if hypot(a.x-b.x,a.y-b.y)<4 {continue}
+            let promise=NSFilePromiseProvider(fileType:"com.microsoft.waveform-audio",delegate:self)
+            let item=NSDraggingItem(pasteboardWriter:promise)
+            item.setDraggingFrame(bounds,contents:NSImage(systemSymbolName:"folder",accessibilityDescription:"WAV"))
+            beginDraggingSession(with:[item],event:next,source:self)
+            return
+        }
+    }
+    func draggingSession(_ session:NSDraggingSession,sourceOperationMaskFor context:NSDraggingContext)->NSDragOperation{.copy}
+    func filePromiseProvider(_ provider:NSFilePromiseProvider,fileNameForType type:String)->String{
+        "Agent-Looper-\(index==0 ? "A":"B")-\(Int(Date().timeIntervalSince1970*1000)).wav"
+    }
+    func filePromiseProvider(_ provider:NSFilePromiseProvider,writePromiseTo url:URL,completionHandler: @escaping (Error?)->Void){
+        DispatchQueue.main.async {
+            guard let app=self.owner else{completionHandler(AppError("Looper closed"));return}
+            app.export(self.index,to:url,done:completionHandler)
+        }
+    }
+}
 final class BankSurface:FlatView {
+    let folder=LoopFolder("📁",Skin.mint)
     weak var studio:StudioSurface?;let bank:Int;let title:Pad,clock:NSTextField,menuPad:Pad,warp:Pad,inlineEdit:Pad,monitor:Pad,restart:Pad;let scope=Wave();let inlineWave=Wave();let scroll=NSScrollView(),document=FlatView();var pads:[Pad]=[],cards:[LayerCard]=[];var scopeVersion = -1
     init(_ studio:StudioSurface,_ bank:Int){self.studio=studio;self.bank=bank;let accent=bank==0 ? Skin.mint:Skin.gold;title=Pad("\(bank==0 ? "A":"B") / DESTRUCT",accent);title.labelOnly=true;clock=NSTextField(labelWithString:"0.000 s");clock.textColor=accent;clock.font = .monospacedSystemFont(ofSize:20,weight:.regular);clock.alignment = .right;menuPad=Pad("⋯",accent);warp=Pad("WARP",accent);inlineEdit=Pad("EDIT",accent);monitor=HeadphonePad("",accent);restart=RestartPad("",accent)
         super.init(frame:.zero);for v in [title,clock,menuPad,warp,inlineEdit,monitor,restart,scope,inlineWave,scroll]{addSubview(v)};title.run={[weak studio]in studio?.select(bank)};menuPad.run={[weak self]in guard let self=self else{return};self.studio?.bankMenu(bank,self.menuPad)};warp.run={[weak studio]in guard let app=studio?.app else{return};app.model.set(bank,5,app.model.get(bank,5)>0 ? 0:1);app.refresh()};inlineEdit.run={[weak self]in guard let self=self else{return};self.studio?.layerMenu(bank,0,self.inlineEdit)};monitor.run={[weak studio]in guard let app=studio?.app else{return};app.model.set(0,20,app.model.get(0,20)>0 ? 0:1)};monitor.toolTip="Input monitoring";monitor.setAccessibilityLabel("Input monitoring")
+        folder.owner=studio.app;folder.index=bank;folder.toolTip="Drag WAV to Finder or click to export";folder.run={[weak studio] in studio?.app?.export(bank)};addSubview(folder)
         restart.run={[weak studio]in guard let app=studio?.app else{return};studio?.select(bank);do{try app.model.command(bank,7);app.refresh()}catch{app.report(error)}};restart.toolTip="Return to start without changing Play/Stop";restart.setAccessibilityLabel("Return to start");studio.register(restart,"\(bank==0 ? "A":"B").Restart")
         scope.accent=accent;inlineWave.accent=accent;inlineWave.editable=true
         for i in 0..<4{let pad=Pad(["● REC","+ DUB","▶ PLAY","↶ UNDO"][i],i==0 ? Skin.red:accent){[weak studio]in guard let app=studio?.app else{return};studio?.select(bank);switch i{case 0:app.capture(bank,false);case 1:app.capture(bank,true);case 2:app.toggle(bank);default:app.model.undo(bank);app.refresh()}};pads.append(pad);addSubview(pad);studio.register(pad,"\(bank==0 ? "A":"B").\(["Record","Overdub","PlayStop","Undo"][i])")}
@@ -177,23 +205,25 @@ final class BankSurface:FlatView {
         for i in b.layers.indices{let card=LayerCard(app,bank,i,studio?.expanded["\(bank).\(i)"] ?? false);cards.append(card);document.addSubview(card)}
         scopeVersion = -1;scope.samples=[];if let layer=b.layers.first{inlineWave.configure(layer);wireWave(inlineWave,app,bank,0)}else{inlineWave.samples=[]};needsLayout=true
     }
-    override func layout(){super.layout();let w=bounds.width;title.frame=NSRect(x:0,y:0,width:155,height:32);let chip:CGFloat=(!warp.isHidden || !inlineEdit.isHidden) ? 66:0;warp.frame=NSRect(x:w-66,y:0,width:66,height:30);inlineEdit.frame=warp.frame;menuPad.frame=NSRect(x:w-chip-42,y:0,width:42,height:30);clock.frame=NSRect(x:w-chip-154,y:5,width:112,height:26);monitor.frame=NSRect(x:max(163,clock.frame.minX-84),y:0,width:36,height:30);restart.frame=NSRect(x:max(163,clock.frame.minX-42),y:0,width:34,height:30);let extra=max(0,min(200,bounds.height-362));scope.frame=NSRect(x:0,y:36,width:w,height:96+extra);inlineWave.frame=scope.frame;for(i,p)in pads.enumerated(){p.frame=NSRect(x:CGFloat(i)*w/4+3,y:141+extra,width:w/4-6,height:56)};scroll.frame=NSRect(x:0,y:204+extra,width:w,height:max(0,bounds.height-204-extra));var y:CGFloat=4;let width=max(1,scroll.contentSize.width-14);for c in cards{c.frame=NSRect(x:0,y:y,width:width,height:c.destructive ? 132:c.expanded ? 266:134);y+=c.frame.height+9};document.frame=NSRect(x:0,y:0,width:scroll.contentSize.width,height:max(y,scroll.contentSize.height))}
+    override func layout(){super.layout();let w=bounds.width;title.frame=NSRect(x:0,y:0,width:120,height:32);let chip:CGFloat=(!warp.isHidden || !inlineEdit.isHidden) ? 66:0;warp.frame=NSRect(x:w-66,y:0,width:66,height:30);inlineEdit.frame=warp.frame;menuPad.frame=NSRect(x:w-chip-42,y:0,width:42,height:30);clock.frame=NSRect(x:w-chip-154,y:5,width:112,height:26);monitor.frame=NSRect(x:max(118,clock.frame.minX-84),y:0,width:36,height:30);restart.frame=NSRect(x:max(118,clock.frame.minX-42),y:0,width:34,height:30);folder.frame=NSRect(x:clock.frame.minX-(bank==0 ? 124:82),y:0,width:34,height:30);let extra=max(0,min(200,bounds.height-362));scope.frame=NSRect(x:0,y:36,width:w,height:96+extra);inlineWave.frame=scope.frame;for(i,p)in pads.enumerated(){let slot=studio?.single==true ? i:(bank==0 ? [0,1,3,2][i]:[1,2,0,3][i]);p.frame=NSRect(x:CGFloat(slot)*w/4+3,y:141+extra,width:w/4-6,height:56)};scroll.frame=NSRect(x:0,y:204+extra,width:w,height:max(0,bounds.height-204-extra));var y:CGFloat=4;let width=max(1,scroll.contentSize.width-14);for c in cards{c.frame=NSRect(x:0,y:y,width:width,height:c.destructive ? 132:c.expanded ? 266:134);y+=c.frame.height+9};document.frame=NSRect(x:0,y:0,width:scroll.contentSize.width,height:max(y,scroll.contentSize.height))}
 }
 final class StudioSurface:FlatView {
     weak var app:App?;let brand=BrandView();let menuPad=Pad("MENU",Skin.mint),audioPad=Pad("AUDIO  ▾",Skin.mint),fxPad=Pad("FX",Skin.mint),tempoPad=Pad("120 BPM",Skin.mint),exitPad=Pad("EXIT FULLSCREEN · ESC",Skin.mint)
+    let linkPad=Pad("🔓",Skin.mint)
     let audioPanel=FlatView();var banks:[BankSurface]=[];var fxPage:FXPage?
     var audioOpen=false,fxOpen=false,single=true,active=0;var expanded:[String:Bool]=[:]
     var audioControls:[NSView]=[];let inputScroll=NSScrollView(),inputDocument=FlatView();var inputPads:[Pad]=[];var masterDial:Dial?;var status:NSTextField
     var midiWindow:NSWindow?;var performanceBar:PerformanceBar!
     init(_ app:App){self.app=app;status=app.status;super.init(frame:.zero);for v in [brand,menuPad,audioPad,fxPad,tempoPad,exitPad,audioPanel,status]{addSubview(v)};audioPanel.fill=Skin.panel;audioPanel.radius=12;status.font = .systemFont(ofSize:11);status.textColor=Skin.muted;status.lineBreakMode = .byTruncatingTail
         menuPad.run={[weak self]in guard let self=self else{return};self.mainMenu(self.menuPad)};audioPad.run={[weak self]in self?.toggleAudio()};fxPad.run={[weak self]in self?.toggleFX()};tempoPad.run={[weak self]in guard let self=self else{return};self.popup(self.timingMenu(),self.tempoPad)};exitPad.run={[weak app]in app?.window.toggleFullScreen(nil)}
+        addSubview(linkPad);linkPad.toolTip="Link A + B play / stop";linkPad.run={[weak self] in guard let s=self else{return};s.linkPad.lit.toggle();s.linkPad.title=s.linkPad.lit ? "🔒":"🔓";s.tick()}
         for k in 0..<2{let bank=BankSurface(self,k);banks.append(bank);addSubview(bank)};let fx=FXPage(app);fxPage=fx;addSubview(fx);makeAudio();syncSettings();select(0);performanceBar=PerformanceBar(self);addSubview(performanceBar)
     }
     required init?(coder:NSCoder){fatalError()}
     override func layout(){super.layout();let w=bounds.width-48;brand.frame=NSRect(x:24,y:29,width:w-410,height:50);let x=bounds.width-418;menuPad.frame=NSRect(x:x,y:28,width:100,height:34);audioPad.frame=NSRect(x:x+110,y:28,width:100,height:34);fxPad.frame=NSRect(x:x+220,y:28,width:64,height:34);tempoPad.frame=NSRect(x:x+294,y:28,width:100,height:34)
         exitPad.isHidden = !(window?.styleMask.contains(.fullScreen) ?? false);exitPad.frame=NSRect(x:bounds.width-225,y:70,width:200,height:32)
-        let audioHeight:CGFloat=audioOpen ? 190:0;audioPanel.isHidden = !audioOpen;audioPanel.frame=NSRect(x:24,y:116,width:w,height:audioHeight);if audioOpen{layoutAudio()};let top:CGFloat=116+audioHeight;let height=max(200,bounds.height-top-94);let bw=single ? w:(w-18)/2
-        banks[0].isHidden=fxOpen;banks[1].isHidden=fxOpen||single;banks[0].frame=NSRect(x:24,y:top,width:bw,height:height);banks[1].frame=NSRect(x:24+bw+18,y:top,width:bw,height:height);fxPage?.isHidden = !fxOpen;fxPage?.frame=NSRect(x:24,y:top,width:w,height:height);performanceBar?.frame=NSRect(x:24,y:bounds.height-82,width:w,height:52);status.frame=NSRect(x:24,y:bounds.height-25,width:w,height:20);for b in banks{b.needsLayout=true};fxPage?.needsLayout=true
+        let audioHeight:CGFloat=audioOpen ? 190:0;audioPanel.isHidden = !audioOpen;audioPanel.frame=NSRect(x:24,y:116,width:w,height:audioHeight);if audioOpen{layoutAudio()};let top:CGFloat=116+audioHeight;let height=max(200,bounds.height-top-94);let bw=single ? w:(w-46)/2;linkPad.isHidden=single||fxOpen;linkPad.frame=NSRect(x:24+bw+6,y:top+153+max(0,min(200,height-362)),width:34,height:32)
+        banks[0].isHidden=fxOpen;banks[1].isHidden=fxOpen||single;banks[0].frame=NSRect(x:24,y:top,width:bw,height:height);banks[1].frame=NSRect(x:24+bw+46,y:top,width:bw,height:height);fxPage?.isHidden = !fxOpen;fxPage?.frame=NSRect(x:24,y:top,width:w,height:height);performanceBar?.frame=NSRect(x:24,y:bounds.height-82,width:w,height:52);status.frame=NSRect(x:24,y:bounds.height-25,width:w,height:20);for b in banks{b.needsLayout=true};fxPage?.needsLayout=true
     }
     func select(_ k:Int){guard !single||k==0 else{return};active=k;for i in 0..<2{banks[i].title.lit=i==k}}
     func toggleAudio(){audioOpen.toggle();audioPad.title=audioOpen ? "AUDIO  ▴":"AUDIO  ▾";audioPad.lit=audioOpen;if audioOpen{makeAudio()};needsLayout=true}
@@ -212,7 +242,7 @@ final class StudioSurface:FlatView {
         else if rec {v.clock.stringValue="REC"}
         else if m.get(k,21)>0 {v.clock.stringValue="ARMED"}
         else {v.clock.stringValue=String(format:"%.3f s",Double(b.frames)/48000)}
-        v.pads[0].title=waiting ? "ARMED":armed ? "CANCEL":rec ? "■ FINISH":"● REC";v.pads[0].lit=rec;v.pads[1].lit=rec&&m.get(k,29)>0;v.pads[2].title=m.get(k,21)>0 ? "CANCEL":b.playing ? "Ⅱ STOP":"▶ PLAY";v.pads[2].lit=b.playing;v.warp.lit=b.warp||m.get(k,25)>0;v.warp.title=m.get(k,25)>0 ? "ARMED":"WARP";v.monitor.lit=m.get(0,20)>0
+        v.pads[0].title=waiting ? "ARMED":armed ? "CANCEL":rec ? "■ FINISH":"● REC";v.pads[0].lit=rec;v.pads[1].lit=rec&&m.get(k,29)>0;v.pads[2].title=(!single && linkPad.lit) ? (m.banks.allSatisfy{$0.playing} ? "Ⅱ BOTH":"▶ BOTH"):m.get(k,21)>0 ? "CANCEL":b.playing ? "Ⅱ STOP":"▶ PLAY";v.pads[2].lit=b.playing;v.warp.lit=b.warp||m.get(k,25)>0;v.warp.title=m.get(k,25)>0 ? "ARMED":"WARP";v.monitor.lit=m.get(0,20)>0
             let phase=b.frames>0 ? Double(b.position)/Double(b.frames):0;v.scope.phase=phase;v.scope.level=m.inputPeak;v.inlineWave.phase=phase
             let frame=m.get(k,22)
             for card in v.cards{let frames=max(1,m.layerGet(k,card.index,14)),offset=m.layerGet(k,card.index,12);let local=(frame-offset).truncatingRemainder(dividingBy:frames);card.wave.phase=b.warp ? phase:(local+frames).truncatingRemainder(dividingBy:frames)/frames}

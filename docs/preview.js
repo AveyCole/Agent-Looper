@@ -167,6 +167,9 @@ this.pattern=renderPattern(sr);this.tapes=[new Tape(this.pattern.chords),new Tap
       }
       e.data.native=useNative;
       if(this.state&&(this.state.native!==useNative||this.state.mode!==e.data.mode||this.state.order.join()!==e.data.order.join()))this.pending=e.data;else {this.pending=null;this.state=e.data}};
+    const {initial,take}=options.processorOptions||{};
+    if(take)this.port.onmessage({data:take});
+    if(initial)this.port.onmessage({data:initial});
   }
   process(inputs,outputs){
     if(this.pending&&this.mix<.001){this.state=this.pending;this.pending=null}

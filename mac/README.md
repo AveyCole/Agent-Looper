@@ -1,4 +1,4 @@
-# Agent Looper 1.9.3 for Apple Silicon
+# Agent Looper 1.9.4 for Apple Silicon
 It is happening again...
 
 Open Agent Looper.app on macOS 12 or newer. This build is locally signed and has no Apple notarization. See README-1.9.0.md in the ZIP for setup and rebuilding.

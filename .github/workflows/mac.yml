@@ -21,7 +21,7 @@ jobs:
           cp -R "$GITHUB_WORKSPACE/mac/Source/." Source/
           app="Agent Looper.app"
           for key in CFBundleShortVersionString CFBundleVersion; do
-            /usr/libexec/PlistBuddy -c "Set :$key 1.9.3" "$app/Contents/Info.plist"
+            /usr/libexec/PlistBuddy -c "Set :$key 1.9.4" "$app/Contents/Info.plist"
           done
           mv VALIDATION.txt VALIDATION-1.9.0.txt
           mv README.md README-1.9.0.md
